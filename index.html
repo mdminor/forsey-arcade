@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1D2A3A">
+<title>Forsey Arcade</title>
+<meta name="description" content="Pick a game. Level up.">
+<meta property="og:title" content="Forsey Arcade">
+<meta property="og:description" content="Pick a game. Level up.">
+<link rel="icon" href="assets/icon-max-forsey-level.png">
+<link rel="apple-touch-icon" href="assets/icon-max-forsey-level.png">
+<style>
+@font-face{font-family:Lilita;src:url(assets/lilita-one-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Fredoka;font-weight:500;src:url(assets/fredoka-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Fredoka;font-weight:700;src:url(assets/fredoka-latin-700-normal.woff2) format('woff2')}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:#1D2A3A radial-gradient(circle at 50% 0,#2E4660,#1D2A3A 70%);color:#fff;font-family:Fredoka,system-ui,sans-serif;padding:max(28px,env(safe-area-inset-top)) 20px 40px}
+header{text-align:center;margin:10px 0 26px}
+.kick{font-weight:700;letter-spacing:4px;font-size:14px;text-transform:uppercase;color:#FFC83D}
+h1{font-family:Lilita,sans-serif;font-weight:400;font-size:clamp(46px,12vw,72px);line-height:1;margin-top:6px;color:#fff;text-shadow:0 5px 0 #FF5E7E}
+header p{margin-top:12px;font-size:18px;opacity:.8}
+.grid{display:grid;gap:16px;max-width:720px;margin:0 auto;grid-template-columns:1fr}
+@media(min-width:640px){.grid{grid-template-columns:1fr 1fr}}
+.game{display:flex;gap:16px;align-items:center;background:#FFF4D6;color:#1D2A3A;border:4px solid #0F1722;border-radius:26px;padding:14px;text-decoration:none;box-shadow:0 7px 0 #0F1722;transition:transform .12s}
+.game:active{transform:translateY(5px);box-shadow:0 2px 0 #0F1722}
+.game img{width:96px;height:96px;border-radius:22px;flex:none;border:3px solid #0F1722}
+.game h2{font-family:Lilita,sans-serif;font-weight:400;font-size:28px;line-height:1}
+.game p{font-size:15px;margin-top:5px;line-height:1.3;opacity:.85}
+.tag{display:inline-block;margin-top:8px;font-weight:700;font-size:13px;letter-spacing:1px;padding:3px 10px;border-radius:10px;background:#2FB67C;color:#fff}
+.soon{opacity:.55;pointer-events:none}
+.soon .tag{background:#8A94A6}
+footer{text-align:center;margin-top:34px;font-size:13px;opacity:.5}
+</style>
+</head>
+<body>
+<header>
+  <div class="kick">Level-up arcade</div>
+  <h1>FORSEY<br>ARCADE</h1>
+  <p>Pick a game. Play on your phone. Level up.</p>
+</header>
+<main class="grid">
+  <a class="game" href="forsey-drop/">
+    <img src="assets/icon-forsey-drop.png" alt="">
+    <div><h2>Forsey Drop</h2><p>Merge the execs into a Mega Melon Brandon. 4 levels.</p><span class="tag" id="dropTag">PLAY</span></div>
+  </a>
+  <a class="game" href="forsey-boost/">
+    <img src="assets/icon-forsey-boost.png" alt="">
+    <div><h2>Forsey Boost</h2><p>Run the dawn highway, grab the coins, ride the rocket. 4 levels.</p><span class="tag" id="boostTag">PLAY</span></div>
+  </a>
+  <a class="game" href="boardroom-blast/">
+    <img src="assets/icon-boardroom-blast.png" alt="">
+    <div><h2>Boardroom Blast</h2><p>Match the execs and crack the Golden Forsey. 4 levels.</p><span class="tag" id="blastTag">PLAY</span></div>
+  </a>
+</main>
+<footer>Scores are saved on this device only.</footer>
+<script>
+try { const b = JSON.parse(localStorage.getItem('forseyDrop.best') || '{}');
+  if (b.score) document.getElementById('dropTag').textContent = 'PLAY · BEST ' + b.score.toLocaleString();
+  const c = JSON.parse(localStorage.getItem('forseyBoost.best') || '{}');
+  if (c.score) document.getElementById('boostTag').textContent = 'PLAY · BEST ' + c.score.toLocaleString();
+  const d = JSON.parse(localStorage.getItem('boardroomBlast.best') || '{}');
+  if (d.score) document.getElementById('blastTag').textContent = 'PLAY · BEST ' + d.score.toLocaleString(); } catch (e) {}
+</script>
+</body>
+</html>

@@ -52,6 +52,10 @@ footer{text-align:center;margin-top:34px;font-size:13px;opacity:.5}
     <img src="assets/icon-boardroom-blast.png" alt="">
     <div><h2>Boardroom Blast</h2><p>Match the execs and crack the Golden Forsey. 4 levels.</p><span class="tag" id="blastTag">PLAY</span></div>
   </a>
+  <a class="game" href="super-snap-brothers/">
+    <img src="assets/icon-super-snap-brothers.png" alt="">
+    <div><h2>Super Snap Brothers</h2><p>Beat Credlox and set Alice free. Turn your phone sideways. 3 levels.</p><span class="tag" id="snapTag">PLAY</span></div>
+  </a>
 </main>
 <footer>Scores are saved on this device only.</footer>
 <script>
@@ -60,7 +64,9 @@ try { const b = JSON.parse(localStorage.getItem('forseyDrop.best') || '{}');
   const c = JSON.parse(localStorage.getItem('forseyBoost.best') || '{}');
   if (c.score) document.getElementById('boostTag').textContent = 'PLAY · BEST ' + c.score.toLocaleString();
   const d = JSON.parse(localStorage.getItem('boardroomBlast.best') || '{}');
-  if (d.score) document.getElementById('blastTag').textContent = 'PLAY · BEST ' + d.score.toLocaleString(); } catch (e) {}
+  if (d.score) document.getElementById('blastTag').textContent = 'PLAY · BEST ' + d.score.toLocaleString();
+  const e = Number(localStorage.getItem('ssb-best')) || 0;
+  if (e) document.getElementById('snapTag').textContent = 'PLAY · BEST ' + e.toLocaleString(); } catch (e) {}
 </script>
 </body>
 </html>

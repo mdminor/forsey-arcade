@@ -7,6 +7,7 @@ index.html            landing page (pick a game)
 forsey-drop/index.html   Forsey Drop: one self-contained file (art, fonts, sound all inside)
 forsey-boost/index.html  Forsey Boost: same idea
 boardroom-blast/index.html  Boardroom Blast: same idea
+super-snap-brothers/  Super Snap Brothers: index.html plus its own scripts, art, sound and fonts (played sideways)
 assets/               icons + fonts for the landing page
 ```
 

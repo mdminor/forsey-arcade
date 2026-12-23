@@ -39,8 +39,15 @@ const unlock = e => { Snd.start(); if (e.type !== "pointerup" || e.pointerType !
   try { root.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation.lock("landscape")).catch(() => {}); } catch {} };
 for (const t of ["pointerup", "touchend", "click"]) addEventListener(t, unlock);
 for (const t of ["contextmenu", "gesturestart", "dblclick", "selectstart"]) document.addEventListener(t, e => e.preventDefault());
-document.addEventListener("touchmove", e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+document.addEventListener("touchmove", e => { if (e.cancelable && !(root.classList.contains("swipe") && $("tuck").contains(e.target))) e.preventDefault(); }, { passive: false });
 $("turn").addEventListener("pointerup", () => { turnOk = true; });
+// iPhone browser tabs have no full screen, but put their bars away when the page is scrolled. A card asks for that one swipe. From a Home Screen icon there are no bars.
+const barsTuck = /iPhone|iPod/.test(navigator.userAgent) && !root.requestFullscreen && !navigator.standalone && !matchMedia("(display-mode:standalone),(display-mode:fullscreen)").matches;
+let noTuck = false, swiping = false;
+const barsShown = () => innerHeight < $("full-h").offsetHeight - 8;
+$("tuck").addEventListener("touchstart", () => { swiping = true; }, { passive: true });
+for (const t of ["touchend", "touchcancel"]) $("tuck").addEventListener(t, () => { swiping = false; const y = scrollY; if (y > 60) setTimeout(() => { if (!swiping && barsShown()) noTuck = true; }, 1200); }); // a real swipe that changes nothing: stop asking
+$("skip").addEventListener("click", () => { noTuck = true; swiping = false; });
 const grab = (el, down, move, up) => { el.addEventListener("pointerdown", e => { if (e.pointerType === "mouse" && e.button) return; e.preventDefault(); e.stopPropagation(); Snd.start(); idle = 0; try { el.setPointerCapture(e.pointerId); } catch {} down(e); });
   if (move) el.addEventListener("pointermove", move); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(t, up); };
 const stick = { id: null, x: 0, y: 0 };
@@ -60,10 +67,12 @@ grab($("hold"), () => { if (S.mode === "play") S.paused = true; }, null, () => {
 grab($("hush"), () => root.classList.toggle("muted", Snd.mute()), null, () => {});
 const padOn = () => dev === "touch" && !S.paused && ["card", "play", "clear", "prize"].includes(S.mode);
 function layout() { // keeps the page in step with the game; does work only when something changed
-  const touch = dev === "touch"; turned = touch && upright.matches; if (!turned) turnOk = false; const ask = turned && !turnOk, live = padOn(), fly = live && !!p && p.form === "dragon";
+  const touch = dev === "touch"; turned = touch && upright.matches; if (!turned) turnOk = false; const ask = turned && !turnOk, live = padOn(), fly = live && !!p && p.form === "dragon", tall = barsTuck && touch && !turned;
+  if (root.classList.contains("tall") !== tall) root.classList.toggle("tall", tall);
+  const swipe = tall && !noTuck && (swiping || (barsShown() && (S.mode === "title" || S.mode === "select" || (S.mode === "play" && !!S.paused))));
   if (ask && S.mode === "play") S.paused = true;
-  const now = [touch, turned, ask, live, fly, touch && S.paused].join(); if (now === look) return; look = now;
-  const c = root.classList; c.toggle("touch", touch); c.toggle("turn", turned); c.toggle("ask", ask); c.toggle("live", live); c.toggle("fly", fly); c.toggle("held", touch && !!S.paused);
+  const now = [touch, turned, ask, live, fly, touch && S.paused, swipe].join(); if (now === look) return; look = now;
+  const c = root.classList; c.toggle("touch", touch); c.toggle("turn", turned); c.toggle("ask", ask); c.toggle("swipe", swipe); c.toggle("live", live); c.toggle("fly", fly); c.toggle("held", touch && !!S.paused);
   if (!live) { if (stick.id !== null) rest(); for (const id of [...thumbs.keys()]) setThumb(id, null); } }
 
 // ---------------------------------------------------------------- state

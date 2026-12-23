@@ -62,6 +62,19 @@ kbd{font:inherit;background:#fdf3d8;color:#17324d;padding:1px 7px;border-radius:
 #turn b{font:700 38px/1.1 "Stardos Stencil","Stencil",Impact,serif;color:#ffd84a}
 #turn svg{width:120px;height:120px;fill:none;stroke:#fdf3d8;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
 #turn span{max-width:18em;font-size:17px;opacity:.85}
+/* iPhone browser tabs: the bars only leave when the page itself scrolls. "tall" gives the page room to scroll behind the
+   fixed stage, and "swipe" shows a card that lets one swipe through. After that the page is left where it is, so the bars stay away. */
+#tuck,#full-h{display:none}
+.touch.tall,.touch.tall body{position:static;height:auto;overflow:visible}
+.touch.tall body{display:block;min-height:400vh;min-height:400lvh;touch-action:pan-y}
+.tall #full-h{display:block;position:fixed;left:0;top:0;width:0;height:100vh;height:100lvh;visibility:hidden;pointer-events:none}
+.touch.swipe #tuck{display:flex;position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:5;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0 24px 40px;background:#0b1a29f2;text-align:center}
+.touch.swipe #tuck,.touch.swipe #tuck *{touch-action:pan-y}
+#tuck b{font:700 38px/1.1 "Stardos Stencil","Stencil",Impact,serif;color:#ffd84a}
+#tuck svg{width:80px;height:80px;fill:none;stroke:#fdf3d8;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;animation:tuck 1.3s ease-in-out infinite}
+#tuck button{font:inherit;font-size:17px;background:none;color:#fdf3d8;border:0;padding:12px 20px;text-decoration:underline}
+@keyframes tuck{from{transform:translateY(16px)}60%,to{transform:translateY(-10px)}}
+@media(prefers-reduced-motion:reduce){#tuck svg{animation:none}}
 </style></head><body>
 <div id="stage"><div id="cab"><canvas id="c" width="1920" height="1080" tabindex="0" aria-label="Super Snap Brothers game"></canvas></div>
 <div id="pad"><div id="move" class="zone"><div id="base"><i></i><i></i><div id="knob"></div></div></div>
@@ -69,6 +82,8 @@ kbd{font:inherit;background:#fdf3d8;color:#17324d;padding:1px 7px;border-radius:
 <button id="hold" class="chip" type="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="5"/></svg></button>
 <button id="hush" class="chip" type="button" aria-label="Sound on or off"><svg class="on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 5.5a9 9 0 0 1 0 13" fill="none" stroke-width="2"/></svg><svg class="off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z" stroke="none"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke-width="2"/></svg></button></div></div>
 <div id="turn"><svg viewBox="0 0 100 100"><rect x="8" y="14" width="34" height="60" rx="6"/><rect x="34" y="56" width="60" height="34" rx="6" fill="#0b1a29" stroke="#ffd84a"/><path d="M56 20c14 0 24 9 25 22M73 36l8 8 8-9" stroke="#e08a1e"/></svg><b>Turn your phone sideways</b><span>Rotation locked? Tap here, then hold your phone sideways to play.</span></div>
+<div id="full-h"></div>
+<div id="tuck"><svg viewBox="0 0 100 100"><path d="M50 88V16M24 42l26-26 26 26"/></svg><b>Swipe up for full screen</b><button id="skip" type="button">Play without it</button></div>
 <p id="keys"><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> move</span><span><kbd>Space</kbd> jump</span><span><kbd>X</kbd> hit</span><span>or use a gamepad</span><button id="full" type="button">Full screen (F)</button></p>
 <script src="config.js"></script><script src="art.js"></script><script src="audio.js"></script><script src="game.js"></script>
 </body></html>

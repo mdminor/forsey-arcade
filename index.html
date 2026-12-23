@@ -28,6 +28,8 @@ header p{margin-top:12px;font-size:18px;opacity:.8}
 .game h2{font-family:Lilita,sans-serif;font-weight:400;font-size:28px;line-height:1}
 .game p{font-size:15px;margin-top:5px;line-height:1.3;opacity:.85}
 .tag{display:inline-block;margin-top:8px;font-weight:700;font-size:13px;letter-spacing:1px;padding:3px 10px;border-radius:10px;background:#2FB67C;color:#fff}
+.lbtn{display:block;margin-top:8px;font-weight:700;font-size:14px;line-height:1.3;color:#1D2A3A;background:rgba(29,42,58,.08);border-radius:10px;padding:5px 10px;cursor:pointer}
+.lbtn u{font-weight:700}
 .soon{opacity:.55;pointer-events:none}
 .soon .tag{background:#8A94A6}
 footer{text-align:center;margin-top:34px;font-size:13px;opacity:.5}
@@ -42,22 +44,22 @@ footer{text-align:center;margin-top:34px;font-size:13px;opacity:.5}
 <main class="grid">
   <a class="game" href="forsey-drop/">
     <img src="assets/icon-forsey-drop.png" alt="">
-    <div><h2>Forsey Drop</h2><p>Merge the execs into a Mega Melon Brandon. 4 levels.</p><span class="tag" id="dropTag">PLAY</span></div>
+    <div><h2>Forsey Drop</h2><p>Merge the execs into a Mega Melon Brandon. 4 levels.</p><span class="tag" id="dropTag">PLAY</span><span class="lbtn" role="button" tabindex="0" data-game="forsey-drop" hidden></span></div>
   </a>
   <a class="game" href="forsey-boost/">
     <img src="assets/icon-forsey-boost.png" alt="">
-    <div><h2>Forsey Boost</h2><p>Run the dawn highway, grab the coins, ride the rocket. 4 levels.</p><span class="tag" id="boostTag">PLAY</span></div>
+    <div><h2>Forsey Boost</h2><p>Run the dawn highway, grab the coins, ride the rocket. 4 levels.</p><span class="tag" id="boostTag">PLAY</span><span class="lbtn" role="button" tabindex="0" data-game="forsey-boost" hidden></span></div>
   </a>
   <a class="game" href="boardroom-blast/">
     <img src="assets/icon-boardroom-blast.png" alt="">
-    <div><h2>Boardroom Blast</h2><p>Match the execs and crack the Golden Forsey. 4 levels.</p><span class="tag" id="blastTag">PLAY</span></div>
+    <div><h2>Boardroom Blast</h2><p>Match the execs and crack the Golden Forsey. 4 levels.</p><span class="tag" id="blastTag">PLAY</span><span class="lbtn" role="button" tabindex="0" data-game="boardroom-blast" hidden></span></div>
   </a>
   <a class="game" href="super-snap-brothers/">
     <img src="assets/icon-super-snap-brothers.png" alt="">
     <div><h2>Super Snap Brothers</h2><p>Beat Credlox and set Alice free. Turn your phone sideways. 3 levels.</p><span class="tag" id="snapTag">PLAY</span></div>
   </a>
 </main>
-<footer>Scores are saved on this device only.</footer>
+<footer>Personal bests stay on this device. Leaderboards are shared with everyone.</footer>
 <script>
 try { const b = JSON.parse(localStorage.getItem('forseyDrop.best') || '{}');
   if (b.score) document.getElementById('dropTag').textContent = 'PLAY · BEST ' + b.score.toLocaleString();
@@ -67,6 +69,20 @@ try { const b = JSON.parse(localStorage.getItem('forseyDrop.best') || '{}');
   if (d.score) document.getElementById('blastTag').textContent = 'PLAY · BEST ' + d.score.toLocaleString();
   const e = Number(localStorage.getItem('ssb-best')) || 0;
   if (e) document.getElementById('snapTag').textContent = 'PLAY · BEST ' + e.toLocaleString(); } catch (e) {}
+</script>
+<script src="assets/leaderboard.js"></script>
+<script>
+for (const el of document.querySelectorAll('.lbtn')) {
+  const game = el.dataset.game;
+  const open = e => { e.preventDefault(); e.stopPropagation(); LB.openBoard(game); };
+  el.addEventListener('click', open); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') open(e); });
+  LB.top(game, 1).then(r => {
+    el.textContent = '';
+    if (r[0]) { el.append('🏆 #1 ' + r[0].name + ' · ' + Number(r[0].score).toLocaleString() + ' · '); const u = document.createElement('u'); u.textContent = 'Top 25'; el.append(u); }
+    else { el.append('🏆 No scores yet · '); const u = document.createElement('u'); u.textContent = 'Top 25'; el.append(u); }
+    el.hidden = false;
+  }).catch(() => {});
+}
 </script>
 </body>
 </html>

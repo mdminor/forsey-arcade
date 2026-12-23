@@ -50,15 +50,15 @@ for (const t of ["touchend", "touchcancel"]) $("tuck").addEventListener(t, () =>
 $("skip").addEventListener("click", () => { noTuck = true; swiping = false; });
 const grab = (el, down, move, up) => { el.addEventListener("pointerdown", e => { if (e.pointerType === "mouse" && e.button) return; e.preventDefault(); e.stopPropagation(); Snd.start(); idle = 0; try { el.setPointerCapture(e.pointerId); } catch {} down(e); });
   if (move) el.addEventListener("pointermove", move); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(t, up); };
-const stick = { id: null, x: 0, y: 0 };
-const place = (dx, dy, x = 0, y = 0) => { $("base").style.transform = `translate(${x}px,${y}px)`; $("knob").style.transform = `translate(${dx}px,${dy}px)`; };
+const stick = { id: null };
+const place = (dx, dy) => { $("knob").style.transform = `translate(${dx}px,${dy}px)`; };
 const steer = (dx, dy) => { const fly = S.mode === "play" && p && p.form === "dragon", want = { left: dx < -.3, right: dx > .3, up: fly && dy < -.36, down: fly && dy > .36 }; for (const k in want) want[k] ? K[k] || press(k) : release(k); };
 const rest = () => { stick.id = null; $("base").classList.remove("on"); place(0, 0); steer(0, 0); };
 const home = () => ({ x: $("base").offsetLeft + $("base").offsetWidth / 2, y: $("stage").offsetHeight - $("move").offsetHeight + $("base").offsetTop + $("base").offsetHeight / 2, r: $("base").offsetWidth * .42 });
-const haul = e => { if (stick.id !== e.pointerId) return; const q = local(e), h = home(); let dx = q.x - stick.x, dy = q.y - stick.y; const d = hypot(dx, dy); if (d > h.r) { const f = h.r / d; stick.x += dx * (1 - f); stick.y += dy * (1 - f); dx *= f; dy *= f; } // the base follows a thumb that slides past its edge
-  place(dx, dy, stick.x - h.x, stick.y - h.y); steer(dx / h.r, dy / h.r); };
-// A thumb near the resting stick uses it where it is, so touching its right side already means right. Anywhere else, the stick comes to the thumb.
-grab($("move"), e => { if (stick.id !== null) return; const q = local(e), h = home(), near = hypot(q.x - h.x, q.y - h.y) < h.r * 1.35; stick.id = e.pointerId; $("base").classList.add("on"); stick.x = near ? h.x : q.x; stick.y = near ? h.y : q.y; haul(e); }, haul, e => { if (e.pointerId === stick.id) rest(); });
+// The stick never leaves its place: only the knob moves, and it stops at the rim. On foot only left and right count, however high or low the thumb is.
+const haul = e => { if (stick.id !== e.pointerId) return; const q = local(e), h = home(), dx = (q.x - h.x) / h.r, dy = (q.y - h.y) / h.r, k = 1 / max(1, hypot(dx, dy)), fly = !!p && p.form === "dragon";
+  place(dx * k * h.r, dy * k * h.r); steer(fly ? dx * k : dx, dy * k); };
+grab($("move"), e => { if (stick.id !== null) return; stick.id = e.pointerId; $("base").classList.add("on"); haul(e); }, haul, e => { if (e.pointerId === stick.id) rest(); });
 const thumbs = new Map(), BTN = { jump: "bA", atk: "bB" }; // which button each finger is on: always the nearer one, so a near miss still counts
 const nearer = e => { const q = local(e), z = $("stage"), far = k => { const b = $(BTN[k]); return hypot(q.x - (z.offsetWidth - $("acts").offsetWidth + b.offsetLeft + b.offsetWidth / 2), q.y - (z.offsetHeight - $("acts").offsetHeight + b.offsetTop + b.offsetHeight / 2)); }; return far("jump") <= far("atk") ? "jump" : "atk"; };
 const setThumb = (id, k) => { const was = thumbs.get(id); if (was === k) return; k ? thumbs.set(id, k) : thumbs.delete(id); const on = [...thumbs.values()]; if (was && !on.includes(was)) release(was); if (k) { K[k] = false; press(k); } for (const b in BTN) $(BTN[b]).classList.toggle("on", on.includes(b)); };

@@ -33,7 +33,7 @@ const $ = id => document.getElementById(id), root = document.documentElement, up
 let turned = false, turnOk = false, asked = false, look = "";
 const local = e => turned ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY }; // screen point to stage point
 $("stage").addEventListener("pointerdown", e => { Snd.start(); idle = 0; if (e.pointerType === "touch") dev = "touch"; cv.focus({ preventScroll: true });
-  if (S.mode === "select") { const q = cv.getBoundingClientRect(); S.pick = (turned ? (e.clientY - q.top) / q.height : (e.clientX - q.left) / q.width) < .5 ? "t" : "r"; } if (S.mode !== "play" || S.paused) P.ok = true; });
+  if (S.mode === "select") { const q = cv.getBoundingClientRect(); S.pick = (turned ? (e.clientY - q.top) / q.height : (e.clientX - q.left) / q.width) < .5 ? "t" : "r"; } if ((S.mode !== "play" && S.mode !== "post") || S.paused) P.ok = true; });
 // Phones only allow sound and full screen from the end of a tap. iPhones have no full screen for pages, so a refusal is fine.
 const unlock = e => { Snd.start(); if (e.type !== "pointerup" || e.pointerType !== "touch" || asked) return; asked = true; if (document.fullscreenElement || !root.requestFullscreen) return;
   try { root.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation.lock("landscape")).catch(() => {}); } catch {} };
@@ -50,15 +50,15 @@ for (const t of ["touchend", "touchcancel"]) $("tuck").addEventListener(t, () =>
 $("skip").addEventListener("click", () => { noTuck = true; swiping = false; });
 const grab = (el, down, move, up) => { el.addEventListener("pointerdown", e => { if (e.pointerType === "mouse" && e.button) return; e.preventDefault(); e.stopPropagation(); Snd.start(); idle = 0; try { el.setPointerCapture(e.pointerId); } catch {} down(e); });
   if (move) el.addEventListener("pointermove", move); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(t, up); };
-const stick = { id: null, x: 0, y: 0 };
-const place = (dx, dy, x = 0, y = 0) => { $("base").style.transform = `translate(${x}px,${y}px)`; $("knob").style.transform = `translate(${dx}px,${dy}px)`; };
+const stick = { id: null };
+const place = (dx, dy) => { $("knob").style.transform = `translate(${dx}px,${dy}px)`; };
 const steer = (dx, dy) => { const fly = S.mode === "play" && p && p.form === "dragon", want = { left: dx < -.3, right: dx > .3, up: fly && dy < -.36, down: fly && dy > .36 }; for (const k in want) want[k] ? K[k] || press(k) : release(k); };
 const rest = () => { stick.id = null; $("base").classList.remove("on"); place(0, 0); steer(0, 0); };
 const home = () => ({ x: $("base").offsetLeft + $("base").offsetWidth / 2, y: $("stage").offsetHeight - $("move").offsetHeight + $("base").offsetTop + $("base").offsetHeight / 2, r: $("base").offsetWidth * .42 });
-const haul = e => { if (stick.id !== e.pointerId) return; const q = local(e), h = home(); let dx = q.x - stick.x, dy = q.y - stick.y; const d = hypot(dx, dy); if (d > h.r) { const f = h.r / d; stick.x += dx * (1 - f); stick.y += dy * (1 - f); dx *= f; dy *= f; } // the base follows a thumb that slides past its edge
-  place(dx, dy, stick.x - h.x, stick.y - h.y); steer(dx / h.r, dy / h.r); };
-// A thumb near the resting stick uses it where it is, so touching its right side already means right. Anywhere else, the stick comes to the thumb.
-grab($("move"), e => { if (stick.id !== null) return; const q = local(e), h = home(), near = hypot(q.x - h.x, q.y - h.y) < h.r * 1.35; stick.id = e.pointerId; $("base").classList.add("on"); stick.x = near ? h.x : q.x; stick.y = near ? h.y : q.y; haul(e); }, haul, e => { if (e.pointerId === stick.id) rest(); });
+// The stick never leaves its place: only the knob moves, and it stops at the rim. On foot only left and right count, however high or low the thumb is.
+const haul = e => { if (stick.id !== e.pointerId) return; const q = local(e), h = home(), dx = (q.x - h.x) / h.r, dy = (q.y - h.y) / h.r, k = 1 / max(1, hypot(dx, dy)), fly = !!p && p.form === "dragon";
+  place(dx * k * h.r, dy * k * h.r); steer(fly ? dx * k : dx, dy * k); };
+grab($("move"), e => { if (stick.id !== null) return; stick.id = e.pointerId; $("base").classList.add("on"); haul(e); }, haul, e => { if (e.pointerId === stick.id) rest(); });
 const thumbs = new Map(), BTN = { jump: "bA", atk: "bB" }; // which button each finger is on: always the nearer one, so a near miss still counts
 const nearer = e => { const q = local(e), z = $("stage"), far = k => { const b = $(BTN[k]); return hypot(q.x - (z.offsetWidth - $("acts").offsetWidth + b.offsetLeft + b.offsetWidth / 2), q.y - (z.offsetHeight - $("acts").offsetHeight + b.offsetTop + b.offsetHeight / 2)); }; return far("jump") <= far("atk") ? "jump" : "atk"; };
 const setThumb = (id, k) => { const was = thumbs.get(id); if (was === k) return; k ? thumbs.set(id, k) : thumbs.delete(id); const on = [...thumbs.values()]; if (was && !on.includes(was)) release(was); if (k) { K[k] = false; press(k); } for (const b in BTN) $(BTN[b]).classList.toggle("on", on.includes(b)); };
@@ -66,7 +66,7 @@ grab($("acts"), e => setThumb(e.pointerId, nearer(e)), e => { if (thumbs.has(e.p
 grab($("hold"), () => { if (S.mode === "play") S.paused = true; }, null, () => {});
 grab($("hush"), () => root.classList.toggle("muted", Snd.mute()), null, () => {});
 const padOn = () => dev === "touch" && !S.paused && ["card", "play", "clear", "prize"].includes(S.mode);
-function layout() { // keeps the page in step with the game; does work only when something changed
+function layout() { boardView(); // keeps the page in step with the game; does work only when something changed
   const touch = dev === "touch"; turned = touch && upright.matches; if (!turned) turnOk = false; const ask = turned && !turnOk, live = padOn(), fly = live && !!p && p.form === "dragon", tall = barsTuck && touch && !turned;
   if (root.classList.contains("tall") !== tall) root.classList.toggle("tall", tall);
   const swipe = tall && !noTuck && (swiping || (barsShown() && (S.mode === "title" || S.mode === "select" || (S.mode === "play" && !!S.paused))));
@@ -76,7 +76,8 @@ function layout() { // keeps the page in step with the game; does work only when
   if (!live) { if (stick.id !== null) rest(); for (const id of [...thumbs.keys()]) setThumb(id, null); } }
 
 // ---------------------------------------------------------------- state
-let best = 0; try { best = +localStorage.getItem("ssb-best") || 0; } catch {}
+// Best scores from before the coins and clock scoring are not comparable, so they are dropped once.
+let best = 0; try { if (localStorage.getItem("ssb-scoring") !== "2") { localStorage.removeItem("ssb-best"); localStorage.setItem("ssb-scoring", "2"); } best = +localStorage.getItem("ssb-best") || 0; } catch {}
 const S = { hero: "t", pick: "t", mode: "load", t: 0, lv: 0, score: 0, continues: 0, played: 0, parts: [], shake: 0, flash: 0 };
 let W = null, p = null; // the current level and the player
 
@@ -84,8 +85,8 @@ const FORM = { normal: { w: 44, h: 106 }, muscle: { w: 66, h: 128 }, launcher: {
 function newPlayer(form, x, y) { const f = FORM[form]; return { form, w: f.w, h: f.h, x: x - f.w / 2, y: y - f.h, vx: 0, vy: 0, dir: 1, ground: false, coyote: 0, buf: 0, hp: CONFIG.hearts[form], safe: 0, run: 0, atk: 0, cool: 0, flame: 0, fuel: 1, stun: 0, lastX: x }; }
 function startLevel(i, cpX) {
   const L = LEVELS[i]; S.lv = i;
-  W = { L, cam: 0, time: L.time, cp: cpX || 0, shots: [], bolts: [], coins: [], t: 0,
-    foes: L.foes.map(([k, x, y]) => ({ k, x, y: y || G - (k === "turret" ? 26 : k === "hopper" ? 32 : 24), y0: y, x0: x, dir: -1, hp: k === "turret" ? 3 : 1, t: rnd(2), vy: 0, alive: true })).filter(f => f.x > (cpX || 0) + 150 || !cpX),
+  W = { L, cam: 0, time: CONFIG.levelTime, cp: cpX || 0, shots: [], bolts: [], coins: [], t: 0,
+    got: 0, beat: new Set(), foes: L.foes.map(([k, x, y], id) => ({ id, k, x, y: y || G - (k === "turret" ? 26 : k === "hopper" ? 32 : 24), y0: y, x0: x, dir: -1, hp: k === "turret" ? 3 : 1, t: rnd(2), vy: 0, alive: true })).filter(f => f.x > (cpX || 0) + 150 || !cpX),
     walls: L.walls.map(([x, hp]) => ({ x, hp, full: hp, hit: 0 })).filter(w => w.x > (cpX || 0)),
     movers: L.movers.map(([x, y, w, d, T]) => ({ x, y, w, x0: x, d, T, dx: 0 })), hearts: L.hearts.map(([x, y]) => ({ x, y })) };
   // coins: an arc over each gap and a row over each platform
@@ -96,22 +97,24 @@ function startLevel(i, cpX) {
   p = newPlayer(L.form, cpX || 120, G); if (L.dragon && cpX >= L.dragon) mount(); p.safe = cpX ? 1.5 : 0; W.cam = clamp(p.x - 400, 0, L.len - SW); S.parts = [];
 }
 function mount() { const c = p.x; p = newPlayer("dragon", c + 60, 460); W.fly = true; }
-function startBoss() {
-  W = { boss: true, L: { name: "LEVEL 3", theme: "hall" }, t: 0, cam: 0, time: CONFIG.boss.time, shots: [], bolts: [], coins: [], foes: [], walls: [], movers: [], hearts: [] };
-  p = newPlayer("dragon", 230, 400);
+// entry: how the dragon came through the gate, so the fight begins exactly where the flight ended. Without it (a retry) the dragon starts at the left.
+function startBoss(time, entry) {
+  const { got, beat } = W || {}; W = { boss: true, got: got || 0, beat: beat || new Set(), L: { name: "LEVEL 3", theme: "hall" }, t: 0, cam: 0, time, shots: [], bolts: [], coins: [], foes: [], walls: [], movers: [], hearts: [] };
+  const was = p; p = newPlayer("dragon", 230, 400); if (entry) { for (const k of ["y", "vx", "vy", "cool", "atk", "flame", "fuel", "dry", "safe"]) p[k] = was[k]; p.x = was.x - entry; }
   W.b = { x: 750, y: -480, hp: CONFIG.boss.hp, st: "enter", t: 0, n: 0, hit: 0, headHit: 0, beams: [], wave: null };
-  S.parts = [];
+  if (entry) for (const q of S.parts) q.x -= entry; else S.parts = [];
 }
 const go = (m) => { S.mode = m; S.t = 0; S.paused = false; };
-function startCard(i, cp) { startLevel(i, cp); go("card"); Snd.music(LEVELS[i].song); }
-function newGame() { S.score = 0; S.continues = 0; S.played = 0; startLevel(0); go("story"); Snd.music("hall"); }
+function startCard(i, cp) { S.from = { score: S.score, coins: S.coins, robots: S.robots }; startLevel(i, cp); go("card"); Snd.music(LEVELS[i].song); }
+function newGame() { S.score = S.coins = S.robots = S.secs = 0; S.continues = S.played = 0; S.timeUp = false; startLevel(0); go("story"); Snd.music("hall"); }
 
 // ---------------------------------------------------------------- effects
 function spark(x, y, n, cols, sp = 260, o = {}) { for (let i = 0; i < n; i++) { const a = rnd(PI * 2), v = rnd(.2, 1) * sp; S.parts.push({ x, y, vx: cos(a) * v, vy: sin(a) * v - (o.up || 0), life: rnd(.3, .8) * (o.life || 1), t: 0, c: cols[floor(rnd(cols.length))], s: floor(rnd(2, o.size || 5)) * 2, g: o.g ?? 500 }); } }
 const FIRE = ["#fff3b0", "#ffd84a", "#ff9b2f", "#ff5a1f", "#c0341d"], STEAM = ["#ffffffaa", "#dfe6eaaa", "#aeb8beaa"], STEEL = ["#8f9aa3", "#c9d2d6", "#4d565e", "#ff9b2f"];
 const boom = (x, y, big = 1) => { spark(x, y, floor(26 * big), FIRE, 330 * big, { size: 7 }); spark(x, y, floor(10 * big), STEAM, 120, { g: -60, life: 1.6, size: 9 }); S.shake = max(S.shake, 6 * big); Snd.play("boom"); };
 const say = (x, y, txt) => S.parts.push({ x, y, vx: 0, vy: -70, life: .8, t: 0, txt, g: 0 });
-const add = (n, x, y) => { S.score += n; if (x !== undefined) say(x, y, "+" + n); };
+// Points for winning a level: the boss, and the seconds left on the clock.
+const winBonus = () => { S.score += CONFIG.bossPoints; S.left = Math.ceil(W.time); S.secs += S.left; S.score += S.left * CONFIG.secondPoints; }; // the same number the clock shows
 
 // ---------------------------------------------------------------- player damage
 function hurt(dx = 0) {
@@ -120,7 +123,8 @@ function hurt(dx = 0) {
   if (p.hp <= 0) lose();
 }
 function lose(why) { S.why = why || "Credlox's robots got you!"; S.ash = { x: p.x + p.w / 2, y: p.form === "dragon" ? 676 : G }; spark(p.x + p.w / 2, p.y + p.h / 2, 50, [...FIRE, "#777", "#999"], 380); Snd.music(null); Snd.play("lose"); go("over"); }
-function resume() { S.continues++; if (W.boss) { startBoss(); go("play"); Snd.music(LEVELS[2].song); } else { const t = W.time, i = S.lv; startLevel(i, W.cp); W.time = max(t, 50); go("play"); Snd.music(LEVELS[i].song); } }
+// Out of hearts: back to the checkpoint or the boss, with the clock and coins as they were, so a retry gains nothing. Out of time: the level again from its start, with a fresh clock and the score it began with.
+function resume() { S.continues++; if (S.timeUp) { S.timeUp = false; Object.assign(S, S.from); startCard(S.lv); } else if (W.boss) { startBoss(W.time); go("play"); Snd.music(LEVELS[2].song); } else { const { time, coins, got, beat } = W, i = S.lv; startLevel(i, W.cp); Object.assign(W, { time, coins, got, beat }); go("play"); Snd.music(LEVELS[i].song); } }
 
 // ---------------------------------------------------------------- level update
 const hit = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
@@ -147,39 +151,42 @@ function updatePlayer(dt) {
   if (p.form === "muscle" && P.atk && p.cool <= 0) { p.atk = .24; p.cool = .32; Snd.play("punch"); const r = [p.dir > 0 ? p.x + p.w - 14 : p.x - 76, p.y + 6, 90, 116]; strike(r, 1); }
   if (p.form === "launcher" && K.atk && p.cool <= 0) { p.cool = CONFIG.shotGap; p.atk = .12; Snd.play("shoot"); W.shots.push({ x: p.x + p.w / 2 + p.dir * 96, y: p.y + 60, vx: p.dir * 820, vy: 0, t: 0 }); spark(p.x + p.w / 2 + p.dir * 100, p.y + 60, 6, FIRE, 140); }
 }
-function hitWall(w, n) { w.hp -= n; w.hit = .15; S.shake = 5; Snd.play("clang"); spark(w.x + 30, p.y + 50, 10, STEEL, 300); if (w.hp <= 0) { boom(w.x + 30, G - 90, 1.2); spark(w.x + 30, G - 150, 40, STEEL, 420, { size: 8 }); add(150, w.x + 30, G - 200); } }
-function killFoe(f, pts) { f.alive = false; boom(f.x, f.y, .7); spark(f.x, f.y, 12, STEEL, 300); add(pts, f.x, f.y - 30); }
-function strike([x, y, w, h], n) { for (const f of W.foes) if (f.alive && hit(x, y, w, h, f.x - 28, f.y - 32, 56, 64)) { f.hp -= f.k === "turret" ? 2 : n; f.hp <= 0 ? killFoe(f, 100) : Snd.play("clang"); } for (const b of W.walls) if (b.hp > 0 && hit(x, y, w, h, b.x, 0, 60, G)) hitWall(b, n); for (const b of W.bolts) if (hit(x, y, w, h, b.x - 10, b.y - 10, 20, 20)) b.dead = true; if (W.mb) hitMini(x, y, w, h, n); }
+function hitWall(w, n) { w.hp -= n; w.hit = .15; S.shake = 5; Snd.play("clang"); spark(w.x + 30, p.y + 50, 10, STEEL, 300); if (w.hp <= 0) { boom(w.x + 30, G - 90, 1.2); spark(w.x + 30, G - 150, 40, STEEL, 420, { size: 8 }); } }
+// Robots come back after a retry, so each one pays only once per try at a level. A robot that is crashed into (crash) pays nothing.
+function killFoe(f, crash) { f.alive = false; boom(f.x, f.y, .7); spark(f.x, f.y, 12, STEEL, 300); if (crash || W.beat.has(f.id)) return; W.beat.add(f.id); S.robots++; S.score += CONFIG.robotPoints; say(f.x, f.y - 30, "+" + CONFIG.robotPoints); }
+function strike([x, y, w, h], n) { for (const f of W.foes) if (f.alive && hit(x, y, w, h, f.x - 28, f.y - 32, 56, 64)) { f.hp -= f.k === "turret" ? 2 : n; f.hp <= 0 ? killFoe(f) : Snd.play("clang"); } for (const b of W.walls) if (b.hp > 0 && hit(x, y, w, h, b.x, 0, 60, G)) hitWall(b, n); for (const b of W.bolts) if (hit(x, y, w, h, b.x - 10, b.y - 10, 20, 20)) b.dead = true; if (W.mb) hitMini(x, y, w, h, n); }
 const steamOn = v => (W.t + v) % 3 < 1.25, steamSoon = v => (W.t + v) % 3 > 2.4;
 function updateLevel(dt) {
   for (const m of W.movers) { const x = m.x0 + m.d * (.5 - .5 * cos(W.t / m.T * PI * 2)); m.dx = x - m.x; m.x = x; }
-  if (W.fly) { const v = W.cam + SW < W.L.len ? 300 : 0; W.cam += v * dt; p.x += v * dt; flyMove(dt, W.cam); flame(dt); if (!v) { startBoss(); return; } }
+  if (W.fly) { // the view runs on through the gate and slows to a stop with Credlox's room filling the screen
+    const end = W.L.len, v = min(300, 50 + (end - W.cam) * 1.6), dx = min(v * dt, end - W.cam); W.cam += dx; p.x += dx; flyMove(dt, W.cam); flame(dt); if (end - W.cam < 110 && !W.shut) { W.shut = .01; Snd.play("clang"); } if (W.shut) W.shut = min(1, W.shut + dt * 5);
+    if (W.cam >= end) { startBoss(W.time, end); S.shake = 6; return; } }
   else { updatePlayer(dt); if (S.mode !== "play") return; if (W.L.boss && !W.lock && p.x > W.L.len - SW + 120) { W.lock = true; W.mb = newMini(W.L.boss); W.bolts = []; W.foes = []; W.cp = W.L.len - SW + 180; Snd.music(null); }
     const top = W.L.dragon ? W.L.dragon + 500 : W.L.len; W.cam += (clamp(W.lock ? W.L.len - SW : p.x + p.w / 2 - 500 + p.dir * 40, 0, top - SW) - W.cam) * min(1, dt * (W.lock ? 4 : 7)); }
   const pc = p.x + p.w / 2; if (W.mb) { updateMini(dt); if (S.mode !== "play") return; }
-  for (const f of W.foes) { if (!f.alive) continue; f.t += dt; if (abs(f.x - pc) > 1100) continue; if (W.fly && guard() && f.x > pc && f.x < pc + 290 && abs(f.y - mouth()[1] + 60) < 170) { killFoe(f, 100); continue; }
+  for (const f of W.foes) { if (!f.alive) continue; f.t += dt; if (abs(f.x - pc) > 1100) continue; if (W.fly && guard() && f.x > pc && f.x < pc + 290 && abs(f.y - mouth()[1] + 60) < 170) { killFoe(f); continue; }
     if (f.k === "bug") { const nx = f.x + f.dir * 75 * dt; if (!W.L.ground.some(([a, b]) => nx > a + 34 && nx < b - 34) || abs(nx - f.x0) > 150 || W.walls.some(w => w.hp > 0 && nx + 34 > w.x && nx - 34 < w.x + 60)) f.dir *= -1; else f.x = nx; }
     if (f.k === "hopper") { f.vy += 1500 * dt; f.y += f.vy * dt; if (f.y >= G - 32) { f.y = G - 32; if (f.vy > 0) f.wait = .7; f.vy = 0; f.wait -= dt; if (f.wait <= 0) f.vy = -640; } }
     if (f.k === "mine") f.y = f.y0 + sin(f.t * 1.6) * 34;
     if (f.k === "drone") { f.x = f.x0 + sin(f.t * 1.1) * 110; f.y = f.y0 + sin(f.t * 2.3) * 26; f.dir = pc < f.x ? -1 : 1; if (S.lv > 0 && abs(pc - f.x) < 330) { f.load = (f.load || 0) + dt; if (f.load > 2.3) { f.load = 0; W.bolts.push({ x: f.x, y: f.y + 24, vx: 0, vy: 290, t: 0 }); Snd.play("warn"); } } }
     if (f.k === "turret") { f.dir = pc < f.x ? -1 : 1; if (abs(pc - f.x) < 720) { f.load = (f.load ?? 1) + dt; if (f.load > 2.4) { f.load = 0; W.bolts.push({ x: f.x + f.dir * 34, y: f.y - 12, vx: f.dir * 300, vy: 0, t: 0 }); Snd.play("warn"); } } }
-    if (hit(p.x, p.y, p.w, p.h, f.x - 24, f.y - 20, 48, 42)) { if (p.vy > 60 && p.y + p.h < f.y + 16 && f.k !== "turret" && !W.fly) { killFoe(f, 100); Snd.play("stomp"); p.vy = K.jump || K.up ? -700 : -430; p.coyote = 0; } else { hurt(sign(pc - f.x) || 1); if (W.fly) killFoe(f, 0); } if (S.mode !== "play") return; } }
-  for (const s of W.shots) { s.t += dt; s.x += s.vx * dt; if (!W.fly) s.vy += 160 * dt; s.y += s.vy * dt; if (s.t > .9 || s.y > G) { s.dead = true; continue; } if (rnd() < .5) S.parts.push({ x: s.x, y: s.y, vx: 0, vy: -20, life: .3, t: 0, c: "#cfd6d9", s: 6, g: 0 }); for (const f of W.foes) if (!s.dead && f.alive && abs(f.x - s.x) < 36 && abs(f.y - s.y) < 56) { s.dead = true; f.hp--; f.hp <= 0 ? killFoe(f, f.k === "turret" ? 200 : 100) : boom(s.x, s.y, .5); } for (const w of W.walls) if (!s.dead && w.hp > 0 && s.x > w.x - 6 && s.x < w.x + 60) { s.dead = true; boom(s.x, s.y, .6); hitWall(w, 1); } }
+    if (hit(p.x, p.y, p.w, p.h, f.x - 24, f.y - 20, 48, 42)) { if (p.vy > 60 && p.y + p.h < f.y + 16 && f.k !== "turret" && !W.fly) { killFoe(f); Snd.play("stomp"); p.vy = K.jump || K.up ? -700 : -430; p.coyote = 0; } else { hurt(sign(pc - f.x) || 1); if (W.fly) killFoe(f, true); } if (S.mode !== "play") return; } }
+  for (const s of W.shots) { s.t += dt; s.x += s.vx * dt; if (!W.fly) s.vy += 160 * dt; s.y += s.vy * dt; if (s.t > .9 || s.y > G) { s.dead = true; continue; } if (rnd() < .5) S.parts.push({ x: s.x, y: s.y, vx: 0, vy: -20, life: .3, t: 0, c: "#cfd6d9", s: 6, g: 0 }); for (const f of W.foes) if (!s.dead && f.alive && abs(f.x - s.x) < 36 && abs(f.y - s.y) < 56) { s.dead = true; f.hp--; f.hp <= 0 ? killFoe(f) : boom(s.x, s.y, .5); } for (const w of W.walls) if (!s.dead && w.hp > 0 && s.x > w.x - 6 && s.x < w.x + 60) { s.dead = true; boom(s.x, s.y, .6); hitWall(w, 1); } }
   for (const b of W.bolts) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.t > 4 || b.y > G) { b.dead = true; spark(b.x, b.y, 5, FIRE, 120); } else if (W.walls.some(w => w.hp > 0 && b.x > w.x && b.x < w.x + 60)) b.dead = true; else if (hit(p.x + 6, p.y + 8, p.w - 12, p.h - 12, b.x - 8, b.y - 8, 16, 16)) { b.dead = true; hurt(sign(b.vx)); if (S.mode !== "play") return; } }
   W.shots = W.shots.filter(s => !s.dead); W.bolts = W.bolts.filter(s => !s.dead);
-  for (const c of W.coins) if (!c.got && abs(c.x - pc) < p.w / 2 + 18 && c.y > p.y - 18 && c.y < p.y + p.h + 14) { c.got = true; S.score += 25; Snd.play("coin"); spark(c.x, c.y, 5, ["#ffd84a", "#fff"], 120); }
-  for (const h of W.hearts) if (!h.got && abs(h.x - pc) < p.w / 2 + 24 && h.y > p.y - 24 && h.y < p.y + p.h + 20) { h.got = true; Snd.play("heart"); if (p.hp < CONFIG.hearts[p.form]) { p.hp++; say(h.x, h.y - 20, "+1 heart"); } else add(200, h.x, h.y - 20); }
+  for (const c of W.coins) if (!c.got && abs(c.x - pc) < p.w / 2 + 18 && c.y > p.y - 18 && c.y < p.y + p.h + 14) { c.got = true; W.got++; S.coins++; S.score += CONFIG.coinPoints; say(c.x, c.y - 14, "+" + CONFIG.coinPoints); Snd.play("coin"); spark(c.x, c.y, 5, ["#ffd84a", "#fff"], 120); }
+  for (const h of W.hearts) if (!h.got && abs(h.x - pc) < p.w / 2 + 24 && h.y > p.y - 24 && h.y < p.y + p.h + 20) { h.got = true; Snd.play("heart"); if (p.hp < CONFIG.hearts[p.form]) { p.hp++; say(h.x, h.y - 20, "+1 heart"); } else say(h.x, h.y - 20, "Hearts full"); }
   for (const [x, o] of W.L.vents) if (steamOn(o) && hit(p.x + 8, p.y, p.w - 16, p.h, x - 20, G - 190, 40, 190)) { hurt(sign(pc - x) || -1); if (S.mode !== "play") return; }
   for (const x of W.L.check) if (W.cp < x && pc > x) { W.cp = x; Snd.play("check"); say(x, G - 190, "Checkpoint"); }
-  if (W.L.dragon && !W.fly && pc > W.L.dragon) { S.prize = W.L.prize; add(500); W.bolts = []; W.shots = []; Snd.play("power"); go("prize"); }
+  if (W.L.dragon && !W.fly && pc > W.L.dragon) { S.prize = W.L.prize; W.bolts = []; W.shots = []; Snd.play("power"); go("prize"); }
 }
 
 // ---------------------------------------------------------------- the robot bosses of levels 1 and 2
 function newMini(k) { const c = CONFIG[k], [w, h] = k === "stomper" ? [150, 190] : [210, 210]; return { k, w, h, x: W.L.len - 300, y: -300, vx: 0, vy: 0, hp: c.hp, st: "drop", t: 0, hit: 0, safe: 0, n: 0, waves: [] }; } // x is the middle, y is the top
 const angry = b => b.hp <= CONFIG[b.k].hp / 2;
 function slam(b, big) { S.shake = 16; Snd.play("boom"); b.waves.push({ x: b.x - 60, v: -400 }, { x: b.x + 60, v: 400 }); spark(b.x, G - 10, 30, STEAM, 300, { g: -30, size: 9 }); }
-function damageMini(n) { const b = W.mb; if (b.safe > 0 || b.hp <= 0 || b.st === "drop") return false; b.hp -= n; b.hit = .14; b.safe = .22; S.score += 50; Snd.play("clang"); spark(b.x, b.y + 60, 14, STEEL, 340); S.shake = max(S.shake, 5);
-  if (b.hp <= 0) { b.waves = []; W.bolts = []; S.bonus = floor(W.time) * 10; add(1000 + S.bonus, b.x, b.y - 10); boom(b.x, b.y + 90, 2); Snd.music(null); p.safe = p.atk = 0; go("clear"); } return true; }
+function damageMini(n) { const b = W.mb; if (b.safe > 0 || b.hp <= 0 || b.st === "drop") return false; b.hp -= n; b.hit = .14; b.safe = .22; Snd.play("clang"); spark(b.x, b.y + 60, 14, STEEL, 340); S.shake = max(S.shake, 5);
+  if (b.hp <= 0) { b.waves = []; W.bolts = []; winBonus(); boom(b.x, b.y + 90, 2); Snd.music(null); p.safe = p.atk = 0; go("clear"); } return true; }
 function hitMini(x, y, w, h, n) { const b = W.mb; if (hit(x, y, w, h, b.x - b.w / 2, b.y, b.w, b.h)) damageMini(n); }
 function updateMini(dt) {
   const b = W.mb, pc = p.x + p.w / 2, L = W.L.len - SW, to = s => { b.st = s; b.t = 0; }; b.t += dt; b.hit -= dt; b.safe -= dt; const floorY = G - b.h, a = angry(b);
@@ -232,12 +239,58 @@ function updateBoss(dt) {
     b.on = false; if (b.t > warn && !b.fired) { b.fired = 1; b.wave = { x: b.x + 60 }; S.shake = 20; boom(b.x + 120, 670, 1.4); } if (b.wave) { b.wave.x -= 620 * dt; for (let i = 0; i < 3; i++) S.parts.push({ x: b.wave.x + rnd(-40, 40), y: 680 - rnd(230), vx: rnd(-60, 60), vy: rnd(-260, -40), life: rnd(.2, .5), t: 0, c: FIRE[floor(rnd(5))], s: floor(rnd(4, 10)) * 2, g: -200 }); if (abs(b.wave.x - cx) < 60 && p.y + p.h - 14 > 430) hurt(); if (b.wave.x < -100) end(); }
   } else b.on = false;
   if (S.mode !== "play") return;
-  for (const s of W.shots) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; if (s.x > SW + 40) { s.dead = true; continue; } for (const r of W.bolts) if (r.rocket && !r.dead && abs(r.x - s.x) < 34 && abs(r.y - s.y) < 30) { r.dead = s.dead = true; boom(r.x, r.y, .6); add(50, r.x, r.y); }
-    if (s.dead) continue; const hx = b.x + HEAD[0], hy = b.y + HEAD[1]; if (hypot(s.x - hx, s.y - hy) < 58) { s.dead = true; b.headHit = .12; b.hit = .08; b.hp -= C.head * (open ? 1.5 : 1); boom(s.x, s.y, .7); S.score += 20; } else if (s.x > b.x + 150 && s.y > b.y + 30 && s.x < b.x + 430) { s.dead = true; b.hit = .08; b.hp -= C.body * (open ? 1.5 : 1); boom(s.x, s.y, .5); S.score += 10; } }
+  for (const s of W.shots) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; if (s.x > SW + 40) { s.dead = true; continue; } for (const r of W.bolts) if (r.rocket && !r.dead && abs(r.x - s.x) < 34 && abs(r.y - s.y) < 30) { r.dead = s.dead = true; boom(r.x, r.y, .6); }
+    if (s.dead) continue; const hx = b.x + HEAD[0], hy = b.y + HEAD[1]; if (hypot(s.x - hx, s.y - hy) < 58) { s.dead = true; b.headHit = .12; b.hit = .08; b.hp -= C.head * (open ? 1.5 : 1); boom(s.x, s.y, .7); } else if (s.x > b.x + 150 && s.y > b.y + 30 && s.x < b.x + 430) { s.dead = true; b.hit = .08; b.hp -= C.body * (open ? 1.5 : 1); boom(s.x, s.y, .5); } }
   for (const r of W.bolts) { r.t += dt; const a = atan2(cy - r.y, cx - r.x), v = 330; if (r.t > .35 && r.t < 2.6) { r.vx += clamp(cos(a) * v - r.vx, -520 * dt, 520 * dt); r.vy += clamp(sin(a) * v - r.vy, -520 * dt, 520 * dt); } r.x += r.vx * dt; r.y += r.vy * dt; if (rnd() < .5) S.parts.push({ x: r.x + 18, y: r.y, vx: 0, vy: 0, life: .4, t: 0, c: "#b9c0c4", s: 6, g: -40 }); const [fx, fy] = mouth(); if (guard() && r.x < fx + 170 && r.x > cx - 60 && abs(r.y - fy + 60) < 190) { r.dead = true; boom(r.x, r.y, .6); } else if (hit(...box(), r.x - 14, r.y - 8, 28, 16)) { r.dead = true; boom(r.x, r.y, .7); hurt(); if (S.mode !== "play") return; } if (r.t > 6 || r.x < -60 || r.y > 690) r.dead = true; }
   W.shots = W.shots.filter(s => !s.dead); W.bolts = W.bolts.filter(s => !s.dead);
   if (hurtLate && rnd() < .12) S.parts.push({ x: b.x + rnd(140, 380), y: b.y + rnd(60, 220), vx: 0, vy: -60, life: 1, t: 0, c: STEAM[floor(rnd(3))], s: 16, g: -40 });
-  if (b.hp <= 0) { b.hit = b.headHit = 0; b.beams = []; b.on = false; W.bolts = []; W.shots = []; p.flame = 0; S.bonus = floor(W.time) * 20; add(2000 + S.bonus); Snd.music(null); boom(b.x + HEAD[0], b.y + HEAD[1], 2.4); go("win"); }
+  if (b.hp <= 0) { b.hit = b.headHit = 0; b.beams = []; b.on = false; W.bolts = []; W.shots = []; p.flame = 0; winBonus(); Snd.music(null); boom(b.x + HEAD[0], b.y + HEAD[1], 2.4); go("win"); }
+}
+
+const hurried = () => S.mode === "play" && W.time > 0 && W.time <= CONFIG.hurryAt;
+
+// ---------------------------------------------------------------- shared top 25
+// Only where the page also loads the arcade's leaderboard.js (LB); everywhere else the game ends as it always did.
+// Names go in with an on-screen key grid that works by touch, mouse, arrows or gamepad; a keyboard can simply type.
+const BOARD = typeof LB === "undefined" ? null : LB, GAME = "super-snap-brothers";
+const KEYROWS = [[..."ABCDEFGHIJKLM"], [..."NOPQRSTUVWXYZ"], [..."0123456789", "SPACE", "DEL"], ["SKIP", "POST SCORE"]], SPAN = { SPACE: 2, SKIP: 4, "POST SCORE": 9 };
+const N = { name: "", r: 3, i: 1, col: 8, busy: false, hold: 0, view: "", keys: [] };
+if (BOARD) KEYROWS.forEach((row, r) => { let c = 0; N.keys.push(row.map((k, i) => { const el = document.createElement("button"), w = SPAN[k] || 1; el.type = "button"; el.tabIndex = -1; el.textContent = k; el.style.gridColumn = "span " + w; if (k.length > 1) el.className = { SKIP: "skip", "POST SCORE": "send" }[k] || "word";
+  el.addEventListener("click", () => { if (S.mode === "post" && S.t > .4) { idle = 0; aim(r, i); tapKey(k); } }); $("lbKeys").append(el); c += w; return { el, k, from: c - w, to: c }; })); });
+const showName = () => { $("lbName").textContent = N.name; if (N.name.length < 12) { const i = document.createElement("i"); i.textContent = "_"; $("lbName").append(i); } };
+function aim(r, i) { N.keys[N.r][N.i].el.classList.remove("at"); N.r = r; N.i = i; const k = N.keys[r][i]; N.col = (k.from + k.to) / 2; k.el.classList.add("at"); }
+function type(ch) { if (N.busy || N.name.length >= 12 || (ch === " " && (!N.name || N.name.endsWith(" ")))) return; N.name += /[a-z]$/i.test(N.name) ? ch.toLowerCase() : ch.toUpperCase(); $("lbMsg").textContent = ""; Snd.play("coin"); showName(); }
+function rub() { if (N.busy) return; N.name = N.name.slice(0, -1); showName(); }
+const tapKey = k => k === "DEL" ? rub() : k === "SPACE" ? type(" ") : k === "SKIP" ? N.busy || openBoard("") : k === "POST SCORE" ? sendScore() : type(k);
+function askName() { try { N.name = (localStorage.getItem("arcade.name") || "").slice(0, 12); } catch {} N.busy = false; $("lbScore").textContent = "FINAL SCORE " + S.score.toLocaleString(); $("lbMsg").textContent = "Enter your name for the top 25"; showName(); N.name ? aim(3, 1) : aim(0, 0); go("post"); }
+async function sendScore() {
+  if (N.busy) return; const c = BOARD.check(N.name); if (c.err) { $("lbMsg").textContent = c.err; return; }
+  N.busy = true; $("lbMsg").textContent = "Posting..."; try { localStorage.setItem("arcade.name", c.name); } catch {} const score = S.score, t0 = N.run = {};
+  const here = () => S.mode === "post" && N.run === t0;
+  try { await BOARD.submit(GAME, c.name, score, LEVELS.length); } catch { if (here()) { N.busy = false; $("lbMsg").textContent = "Couldn't reach the leaderboard. Try again in a moment."; } return; }
+  let line = "Your score is posted!"; try { const [above, all] = await Promise.all([BOARD.count(GAME, score), BOARD.count(GAME)]); line = `You're #${(above + 1).toLocaleString()} of ${all.toLocaleString()}` + (above < 25 ? "!" : ". Top 25 needs more!"); } catch {}
+  if (here()) { Snd.play("power"); openBoard(line); }
+}
+async function openBoard(line) {
+  go("board"); $("lbRank").textContent = line; const list = $("lbList"), t0 = N.list = {}; list.textContent = ""; if (!line) $("lbRank").textContent = "Loading...";
+  try { const rows = await BOARD.top(GAME, 25); if (N.list !== t0) return; if (!line) $("lbRank").textContent = rows.length ? "" : "No scores yet. Be the first on the board!"; let me = ""; try { me = (localStorage.getItem("arcade.name") || "").toLowerCase(); } catch {}
+    rows.forEach((r, i) => { const d = document.createElement("div"); if (me && String(r.name).toLowerCase() === me) d.className = "me"; for (const s of [i + 1, r.name, Number(r.score).toLocaleString()]) { const e = document.createElement("span"); e.textContent = s; d.append(e); } list.append(d); });
+  } catch { if (N.list === t0) $("lbRank").textContent = (line ? line + " " : "") + "The list can't be reached right now."; }
+}
+// Arrows, stick or d-pad move the highlight and repeat while held. A presses the key, B or X rubs out, Start posts.
+function namePad(dt) {
+  const dir = ["left", "right", "up", "down"].find(k => K[k]); let go1 = ["left", "right", "up", "down"].find(k => P[k]); if (go1) N.hold = .4; else if (dir && (N.hold -= dt) <= 0) { N.hold = .1; go1 = dir; }
+  if (go1) { const row = N.keys[N.r]; if (go1 === "left" || go1 === "right") aim(N.r, (N.i + (go1 === "left" ? row.length - 1 : 1)) % row.length); else { const r = (N.r + (go1 === "up" ? N.keys.length - 1 : 1)) % N.keys.length, col = N.col; aim(r, N.keys[r].findIndex(k => col < k.to || k === N.keys[r].at(-1))); N.col = col; } }
+  if (P.jump) tapKey(N.keys[N.r][N.i].k); else if (P.atk) rub(); else if (P.ok) sendScore();
+}
+if (BOARD) addEventListener("keydown", e => { if (S.mode !== "post" || e.ctrlKey || e.metaKey || e.altKey || e.key.startsWith("Arrow")) return; e.preventDefault(); e.stopImmediatePropagation(); Snd.start(); dev = "key"; idle = 0; if (S.t < .4) return;
+  if (e.key === "Enter") { if (!e.repeat) tapKey(N.keys[N.r][N.i].k); } else if (e.key === "Escape") tapKey("SKIP"); else if (e.key === "Backspace") rub(); else if (/^[A-Za-z0-9 .'_-]$/.test(e.key)) { type(e.key); aim(3, 1); } }, true);
+$("lbOpen").addEventListener("pointerdown", e => { e.stopPropagation(); idle = 0; if (e.pointerType === "touch") dev = "touch"; });
+$("lbOpen").addEventListener("click", e => { e.currentTarget.blur(); cv.focus({ preventScroll: true }); if (S.mode === "title") openBoard(""); });
+function boardView() { // shows the right half of the panel, and the button on the title screen
+  if (!BOARD) return; const view = S.mode + dev; if (view === N.view) return; const fresh = !N.view.startsWith(S.mode); N.view = view; const v = S.mode === "post" || S.mode === "board" ? S.mode : ""; v ? $("lb").dataset.view = v : delete $("lb").dataset.view;
+  $("lbNext").textContent = dev === "touch" ? "Tap to go on" : "Press any button to go on"; $("lbOpen").classList.toggle("on", S.mode === "title");
+  if (fresh && S.mode === "title") { $("lbOpen").textContent = "Top 25"; BOARD.top(GAME, 1).then(r => { if (r[0]) $("lbOpen").textContent = `Top 25 | #1 ${r[0].name} ${Number(r[0].score).toLocaleString()}`; }).catch(() => {}); }
 }
 
 // ---------------------------------------------------------------- one step
@@ -251,12 +304,14 @@ function step(dt) {
     else if (S.mode === "story") { if (S.t > 5 || (any && S.t > .5)) startCard(0); }
     else if (S.mode === "clear") { const b = W.mb; if (S.t < 1.5 && rnd() < .2) boom(b.x + rnd(-90, 90), b.y + rnd(20, 180), .9); if (S.t > 1.5 && !b.gone) { b.gone = true; boom(b.x, G - 80, 2.4); spark(b.x, G - 90, 60, STEEL, 520, { size: 9 }); } if (S.t > 5 || (any && S.t > 2)) { S.prize = W.L.prize; Snd.play("power"); go("prize"); } }
     else if (S.mode === "card") { if (S.t > 2.2 || (any && S.t > .4)) go("play"); }
-    else if (S.mode === "play") { W.t += dt; S.played += dt; if (!(W.boss && W.b.st === "enter")) W.time -= dt; if (W.time <= 0) { W.time = 0; p.hp = 0; lose("Time ran out."); } else W.boss ? updateBoss(dt) : updateLevel(dt); }
+    else if (S.mode === "play") { W.t += dt; S.played += dt; if (!(W.boss && W.b.st === "enter")) W.time -= dt; if (W.time <= 0) { W.time = 0; p.hp = 0; S.timeUp = true; lose("Time ran out. The level starts again."); } else W.boss ? updateBoss(dt) : updateLevel(dt); }
     else if (S.mode === "prize") { S.parts.length < 200 && spark(640 + W.cam, 380, 3, ["#ffd84a", "#fff", "#ff9b2f"], 260, { g: 0 }); if (S.t > 3 || (any && S.t > 1)) { if (S.lv < 2) startCard(S.lv + 1); else { mount(); W.cp = W.L.dragon; go("play"); } } }
     else if (S.mode === "over") { if (S.t > 1 && any) resume(); }
     else if (S.mode === "win") { const b = W.b; if (S.t < 2.6 && rnd() < .14) boom(b.x + rnd(120, 400), b.y + rnd(40, 380), 1); if (S.t > 2.6 && !b.down) { b.down = true; S.shake = 26; boom(1000, 620, 2.5); spark(980, 650, 120, STEAM, 460, { g: -40, size: 12, life: 2.2 }); } p.y += (300 - p.y) * dt; if (S.t > 5.6) { go("ending"); S.parts = []; Snd.music("ending"); if (S.score > best) { best = S.score; try { localStorage.setItem("ssb-best", best); } catch {} } } }
-    else if (S.mode === "ending") { if (any && S.t < 7) S.t = 7; else if ((any && S.t > 7.8) || S.t > 30) go("title"); } }
-  for (const k in P) P[k] = false;
+    else if (S.mode === "ending") { if (any && S.t < 7) S.t = 7; else if ((any && S.t > 7.8) || S.t > 30) BOARD && S.score > 0 ? askName() : go("title"); }
+    else if (S.mode === "post") { if (S.t > .4) namePad(dt); }
+    else if (S.mode === "board") { if (any && S.t > .6) go("title"); } }
+  Snd.hurry(hurried() ? CONFIG.hurryTempo : 1); for (const k in P) P[k] = false;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -296,7 +351,7 @@ function drawPlat(th, x, y, w, mv) { if (th === "meadow") { rect("#15141a", x - 
 function drawWall(w) { const x = w.x, k = w.hp / w.full; rect("#120d0b", x - 4, 36, 68, G - 36); rect(w.hit > 0 ? "#c98a68" : "#7d4a34", x, 36, 60, G - 36); for (let y = 44; y < G - 60; y += 64) { rect("#a8674a", x + 4, y, 52, 8); rect("#4e2a1e", x + 4, y + 50, 52, 8); rect("#e0a83a", x + 8, y + 24, 7, 7); rect("#e0a83a", x + 45, y + 24, 7, 7); } for (let i = 0; i < 4; i++) { X.fillStyle = i % 2 ? "#15141a" : "#ffd84a"; X.fillRect(x, G - 150 + i * 14, 60, 14); } X.strokeStyle = "#120d0b"; X.lineWidth = 5; if (k < 1) { X.beginPath(); X.moveTo(x + 8, G - 180); X.lineTo(x + 34, G - 120); X.lineTo(x + 16, G - 80); X.lineTo(x + 42, G - 20); if (k <= .5) { X.moveTo(x + 56, G - 200); X.lineTo(x + 34, G - 120); X.lineTo(x + 56, G - 60); } X.stroke(); } }
 function drawParts() { for (const q of S.parts) { if (q.txt) { text(q.txt, q.x, q.y, HUD, "#ffd84a", "center", "#15141a"); continue; } X.globalAlpha = clamp((q.life - q.t) / q.life * 1.6, 0, 1); X.fillStyle = q.c; X.fillRect(floor(q.x / 2) * 2 - q.s / 2, floor(q.y / 2) * 2 - q.s / 2, q.s, q.s); } X.globalAlpha = 1; }
 function drawHud() {
-  rect("#0b0b0fe6", 0, 0, SW, 36); text("Score " + String(S.score).padStart(5, "0"), 12, 26, HUD); text(W.L.name, SW / 2, 26, HUD, "#fff", "center"); const t = Math.ceil(W.time); text("Time " + String(t).padStart(3, "0"), SW - 12, 26, HUD, t <= 15 && floor(S.t * 4) % 2 ? "#ff6a4d" : "#fff", "right");
+  rect("#0b0b0fe6", 0, 0, SW, 36); text("Score " + String(S.score).padStart(5, "0"), 12, 26, HUD); text(W.L.name, SW / 2, 26, HUD, "#fff", "center"); const t = Math.ceil(W.time); text("Time " + String(t).padStart(3, "0"), SW - 12, 26, HUD, t <= CONFIG.hurryAt && (!t || floor(S.t * 4) % 2) ? "#ff6a4d" : "#fff", "right");
   const hd = IMG[S.hero + "_head"]; X.drawImage(hd, 10, 42, hd.width / 1.5 * 1.15, hd.height / 1.5 * 1.15); for (let i = 0; i < CONFIG.hearts[p.form]; i++) pxDraw(X, i < p.hp ? SPR.heart : SPR.heart0, 82 + i * 40, 64, 4);
   if (p.form === "dragon") { text("Fire", 64, 112, HUD, "#fff", "left", "#15141a"); rect("#15141a", 130, 94, 150, 20); rect(p.dry ? "#7a4d3a" : "#ff9b2f", 133, 97, 144 * p.fuel, 14); const b = W.b; if (b && b.st !== "enter") { text("CREDLOX", SW - 14, 72, STEN(26), "#ffd84a", "right", "#8c1a10"); rect("#15141a", SW - 494, 80, 480, 20); rect("#c0341d", SW - 491, 83, 474 * max(0, b.hp) / CONFIG.boss.hp, 14); } }
   if (W.mb && W.mb.st !== "drop") { const b = W.mb; text(W.L.bossName, SW - 14, 72, STEN(26), "#ffd84a", "right", "#8c1a10"); rect("#15141a", SW - 354, 80, 340, 20); rect("#c0341d", SW - 351, 83, 334 * max(0, b.hp) / CONFIG[b.k].hp, 14); }
@@ -304,6 +359,7 @@ function drawHud() {
 function drawLevel() {
   const th = W.L.theme, c = floor(W.cam); backdrop(th, c); X.save(); X.translate(-c, 0); const see = (x, w = 80) => x + w > c - 40 && x < c + SW + 40;
   for (const [a, b] of W.L.ground) { const l = max(a, floor((c - 100) / 240) * 240 + (a > c - 340 ? 0 : a % 240)), r = min(b, c + SW + 60); if (b > c - 40 && a < c + SW + 40) drawGround(th, a > c - 340 ? a : l, r); }
+  if (W.L.dragon && c + SW > W.L.len - 100) drawGate(W.L.len);
   for (const [x, y, w] of W.L.plats) if (see(x, w)) drawPlat(th, x, y, w); for (const m of W.movers) if (see(m.x, m.w)) drawPlat(th, m.x, m.y, m.w, true);
   for (const [x, o] of W.L.vents) if (see(x)) { rect("#15100e", x - 26, G - 12, 52, 14); rect("#e0a83a", x - 22, G - 8, 44, 6); if (steamOn(o)) for (let i = 0; i < 16; i++) { const k = (S.t * 2.2 + i / 16) % 1; X.fillStyle = STEAM[i % 3]; const s = 14 + k * 26; X.fillRect(x - s / 2 + sin(i * 9 + S.t * 9) * 9 * k, G - 14 - k * 180, s, s); } else if (steamSoon(o)) for (let i = 0; i < 4; i++) { X.fillStyle = STEAM[0]; X.fillRect(x - 12 + i * 6, G - 22 - rnd(18), 6, 6); } }
   for (const x of W.L.check) if (see(x)) { const on = W.cp >= x; rect("#15141a", x - 4, G - 150, 10, 150); rect("#c9d2d6", x - 2, G - 148, 6, 148); rect("#15141a", x + 6, G - 150, 62, 42); rect(on ? "#2f6ea5" : "#777", x + 6, G - 146, 58, 34); text(on ? "T" : "", x + 35, G - 119, '700 28px "Courier Prime",monospace', "#fff", "center"); }
@@ -317,6 +373,17 @@ function drawLevel() {
   for (const s of W.shots) { rect("#15141a", s.x - 13, s.y - 7, 26, 14); rect("#b0b45a", s.x - 10, s.y - 4, 20, 8); } for (const b of W.bolts) { rect("#ff3b26", b.x - 10, b.y - 7, 20, 14); rect("#fff3b0", b.x - 5, b.y - 3, 10, 6); }
   if (S.mode === "over") drawAsh(S.ash.x, S.ash.y); else if (W.fly) { if (p.safe <= 0 || floor(S.t * 14) % 2) { const [x, y] = drag(); drawDragon(x, y, { vy: p.vy, kick: p.atk > 0 }); } if (p.flame > 0) glow(); } else if (S.mode !== "prize") { if (p.safe <= 0 || floor(S.t * 14) % 2) drawHero(p.x + p.w / 2, p.y + p.h, p.form, { dir: p.dir, run: p.ground ? p.run : 0, air: !p.ground, punch: p.form !== "launcher" && p.atk > 0, kick: p.atk > 0 }); }
   drawParts(); X.restore(); drawHud(); if (W.fly && W.cam < W.L.dragon + 1000 && S.mode === "play") { prompt("fly", "FLY", 430, 180); prompt("atk", "SHOOT", 640, 200); prompt("jump", "FIRE", 890, 200); }
+}
+// The end of level 3: Credlox's room, joined to the hall by a gate that shuts once the dragon is through.
+function drawGate(x) {
+  X.drawImage(IMG.arena, x, 0, SW, SH); X.save(); X.translate(x, 0); drawCage(612, 200, .95); X.restore();
+  const l = x - 96, top = 128, low = G + 30; rect("#0b0b0f", l, 36, 96, SH - 36); // the way through is dark
+  if (W.shut) { const h = (low - top) * W.shut; for (let y = top + h; y > top; y -= 34) { const a = max(top, y - 34); rect("#4d565e", l + 14, a, 68, y - a); rect("#8f9aa3", l + 14, a, 68, 4); } rect("#ffd84a", l + 14, top + h - 12, 68, 8); }
+  for (const a of [l, x - 16]) { rect("#120d0b", a - 3, 36, 22, SH - 36); rect("#7d4a34", a, 36, 16, SH - 36); rect("#a8674a", a, 36, 5, SH - 36); for (let y = 160; y < G; y += 56) rect("#e0a83a", a + 5, y, 6, 6); }
+  rect("#120d0b", l - 12, 36, 120, top - 36); rect("#7d4a34", l - 8, 40, 112, top - 48); rect("#a8674a", l - 8, 40, 112, 7);
+  for (let i = 0; i < 7; i++) rect(i % 2 ? "#15141a" : "#ffd84a", l - 8 + i * 16, top - 22, 16, 14);
+  const on = floor(S.t * 4) % 2; rect("#15141a", x - 66, 56, 36, 36); rect(on ? "#ff3b26" : "#8c1a10", x - 62, 60, 28, 28); if (on) rect("#ffb0a0", x - 56, 64, 8, 8);
+  rect("#120d0b", l - 12, low, 120, SH - low); rect("#5c5f66", l - 8, low, 112, 10);
 }
 function drawMini(b) {
   const L = W.L.len - SW; if (b.gone) { for (let i = 0; i < 7; i++) rect(i % 2 ? "#6b4a2c" : "#3c3a3c", b.x - 90 + i * 26, G - 12 - (i * 7 % 3) * 9, 30, 12 + (i * 7 % 3) * 9); return; }
@@ -346,8 +413,8 @@ function drawArena() {
   if (b.st === "stomp" && b.t < CONFIG.boss.warn && S.mode === "play" && floor(S.t * 8) % 2) text("FLY HIGH!", 300, 660, STEN(48), "#ffd84a", "center", "#8c1a10", 8);
   if (b.st === "enter" && b.land) text("CREDLOX", 480, 200, STEN(96), "#b3140c", "center", "#ffd84a", 10);
   if (b.st === "twin" && b.n <= 4 && S.mode === "play") prompt("jump", "FIRE BLOCKS LASERS!", 420, 640);
-  if (b.n === 0 && b.st === "vent") prompt("atk", "SHOOT HIS HEAD!", 420, 640);
-  drawParts(); drawHud();
+  if (b.n === 0 && b.st === "vent" && S.mode === "play") prompt("atk", "SHOOT HIS HEAD!", 420, 640);
+  drawParts(); drawHud(); if (S.mode === "win" && S.t > 2.9) tally(560);
 }
 function drawTitle() {
   backdrop("meadow", S.t * 40); X.drawImage(IMG.cover, 0, 0, 720, 720); rect("#0b1a29", 720, 0, 10, SH); rect("#17324de0", 730, 0, 550, SH); const x = 1005;
@@ -364,11 +431,14 @@ function drawStory() {
   X.drawImage(IMG.arena, 0, 0, SW, SH); rect("#0b1a2966", 0, 0, SW, SH); drawCage(330, 330, 1.9); im("b_low", 730, 190); im("b_up", 730, 190 + sin(S.t * 2.4) * 4); rect("#0b1a29e8", 0, 540, SW, 180); rect("#e08a1e", 0, 536, SW, 6);
   text(STORY.title, 640, 606, STEN(62), "#ffd84a", "center", "#8c1a10", 8); text(STORY.intro.join(" "), 640, 652, HUD, "#fff", "center"); prompt("jump", "GO", 640, 690, .7);
 }
-function drawClear() { drawLevel(); if (S.t < 1.9) return; const k = min(1, (S.t - 1.9) * 4); rect(`rgba(11,26,41,${.9 * k})`, 0, 230, SW, 210); rect("#e08a1e", 0, 230, SW * k, 6); rect("#e08a1e", SW - SW * k, 434, SW * k, 6); text(W.L.clear[0], 640, 335, STEN(76), "#ffd84a", "center", "#8c1a10", 10); text(W.L.clear[1], 640, 396, HUD, "#fff", "center"); }
+function drawClear() { drawLevel(); if (S.t < 1.9) return; const k = min(1, (S.t - 1.9) * 4); rect(`rgba(11,26,41,${.9 * k})`, 0, 230, SW, 210); rect("#e08a1e", 0, 230, SW * k, 6); rect("#e08a1e", SW - SW * k, 434, SW * k, 6); text(W.L.clear[0], 640, 335, STEN(76), "#ffd84a", "center", "#8c1a10", 10); text(W.L.clear[1], 640, 396, HUD, "#fff", "center"); if (S.t > 2.3) tally(440); }
+// How the points of the level just won add up.
+function tally(y) { const C = CONFIG, bots = W.beat.size, row = (s, x, col = "#fff", al = "left") => text(s, x, y + 40, HUD, col, al); rect("#0b1a29e8", 0, y, SW, 62); rect("#e08a1e", 0, y + 58, SW, 6);
+  pxDraw(X, SPR.coin1, 28, y + 31, 4); row(`${W.got} coins x ${C.coinPoints} = ${W.got * C.coinPoints}`, 50); row(`${bots} robots x ${C.robotPoints} = ${bots * C.robotPoints}`, 335); row(`Boss ${C.bossPoints}`, 645); row(`${S.left} seconds x ${C.secondPoints} = ${S.left * C.secondPoints}`, 778); row(`Score ${S.score}`, 1262, "#ffd84a", "right"); }
 function wrap(s, w, font) { X.font = font; const out = [""]; for (const q of s.split(" ")) { const t = out[out.length - 1] + (out[out.length - 1] ? " " : "") + q; if (X.measureText(t).width > w) out.push(q); else out[out.length - 1] = t; } return out; }
 function drawEnding() {
   X.drawImage(IMG.ending, 0, 0, SW, SH); const n = floor(max(0, S.t - 1) * 26), F = STEN(30); if (S.t > .6) { X.fillStyle = "#101820"; X.beginPath(); X.roundRect(236, 14, 730, 232, 26); X.moveTo(780, 240); X.lineTo(884, 240); X.lineTo(872, 318); X.fill(); X.fillStyle = "#f2f8f6"; X.beginPath(); X.roundRect(242, 20, 718, 220, 22); X.moveTo(790, 236); X.lineTo(874, 236); X.lineTo(868, 304); X.fill(); let left = n; wrap(STORY.ending, 660, F).forEach((l, i) => { text(l.slice(0, max(0, left)), 272, 66 + i * 44, F, "#b3140c", "left", "#ffd84a", 3); left -= l.length; }); }
-  if (S.t > 7) { rect("#0b1a29e8", 0, 610, SW, 110); const m = floor(S.played / 60), s = String(floor(S.played % 60)).padStart(2, "0"); text(`Final score ${S.score}`, 40, 675, STEN(40), "#ffd84a"); text(`Time ${m}:${s}   Continues ${S.continues}`, 660, 662, HUD, "#fff", "center"); text(S.score >= best ? "New best score!" : `Best ${best}`, 660, 694, HUD, "#ff9b2f", "center"); prompt("jump", "PLAY AGAIN", 1090, 666, .9); }
+  if (S.t > 7) { rect("#0b1a29e8", 0, 610, SW, 110); text(`Final score ${S.score}`, 40, 675, STEN(40), "#ffd84a"); text(`${S.coins} coins, ${S.robots} robots, ${S.secs} seconds left`, 636, 662, HUD, "#fff", "center"); text(S.score >= best ? "New best score!" : `Best ${best}`, 636, 694, HUD, "#ff9b2f", "center"); prompt("jump", BOARD && S.score > 0 ? "NEXT" : "PLAY AGAIN", 1090, 666, .9); }
 }
 function drawPrize() {
   drawLevel(); const k = min(1, S.t * 3), form = S.prize[0], big = S.prize[1]; rect(`rgba(11,26,41,${.78 * k})`, 0, 36, SW, SH - 36); X.save(); X.translate(640, 380); X.globalAlpha = .28 * k; X.fillStyle = "#ffd84a"; for (let i = 0; i < 12; i++) { X.rotate(PI / 6); X.beginPath(); X.moveTo(0, 0); X.lineTo(-70, 800); X.lineTo(70, 800); X.fill(); } X.restore();
@@ -378,7 +448,7 @@ function drawPrize() {
 function drawCard() { drawLevel(); rect("#0b1a29d9", 0, 230, SW, 230); rect("#e08a1e", 0, 230, SW, 6); rect("#e08a1e", 0, 454, SW, 6); text(W.L.name, 640, 300, STEN(44), "#fff", "center"); text(W.L.title, 640, 395, STEN(84), "#ffd84a", "center", "#8c1a10", 10); }
 function draw() {
   X.setTransform(RS, 0, 0, RS, 0, 0); if (S.mode === "load") return; X.save(); if (S.shake > 0 && !S.paused) X.translate(rnd(-S.shake, S.shake) * .5, rnd(-S.shake, S.shake) * .5);
-  if (S.mode === "title") drawTitle(); else if (S.mode === "select") drawSelect(); else if (S.mode === "story") drawStory(); else if (S.mode === "clear") drawClear(); else if (S.mode === "card") drawCard(); else if (S.mode === "prize") drawPrize(); else if (S.mode === "ending") drawEnding(); else W.boss ? drawArena() : drawLevel(); X.restore();
+  if (S.mode === "title") drawTitle(); else if (S.mode === "select") drawSelect(); else if (S.mode === "story") drawStory(); else if (S.mode === "clear") drawClear(); else if (S.mode === "card") drawCard(); else if (S.mode === "prize") drawPrize(); else if (S.mode === "ending") drawEnding(); else if (S.mode === "post" || S.mode === "board") { backdrop("meadow", S.t * 30); rect("#0b1a29c8", 0, 0, SW, SH); } else W.boss ? drawArena() : drawLevel(); X.restore();
   if (S.flash > 0) rect("#ff3b2655", 0, 0, SW, SH);
   if (S.mode === "over" && S.t > .7) { const k = clamp((S.t - .7) * 1.4, .4, 1); text("GAME", 640, 310, STEN(150 * k), "#b3140c", "center", "#ffd84a", 10); text("OVER", 640, 450, STEN(150 * k), "#b3140c", "center", "#ffd84a", 10); rect("#0b0b0fd9", 330, 490, 620, 130); text(S.why, 640, 528, HUD, "#fff", "center"); prompt("jump", "TRY AGAIN", 640, 580, 1.1); }
   if (S.paused) { rect("#0b1a29cc", 0, 0, SW, SH); text("PAUSED", 640, 350, STEN(96), "#ffd84a", "center", "#8c1a10", 8); prompt("jump", "CARRY ON", 640, 430); }

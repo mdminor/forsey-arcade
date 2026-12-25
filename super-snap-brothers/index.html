@@ -62,6 +62,25 @@ kbd{font:inherit;background:#fdf3d8;color:#17324d;padding:1px 7px;border-radius:
 #turn b{font:700 38px/1.1 "Stardos Stencil","Stencil",Impact,serif;color:#ffd84a}
 #turn svg{width:120px;height:120px;fill:none;stroke:#fdf3d8;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
 #turn span{max-width:18em;font-size:17px;opacity:.85}
+/* Shared top 25, only on the arcade site. "data-view" says which half shows. Sizes follow the game picture (cqh), so it looks the same on every screen. */
+#lb,#lbOpen{display:none}
+#lb[data-view]{display:block;position:absolute;inset:0;container-type:size;text-align:center;line-height:1.15}
+#lb>div{display:none;position:absolute;inset:0;padding:2.5cqh 3cqw;flex-direction:column;align-items:center}
+#lb[data-view=post] #lbPost,#lb[data-view=board] #lbTop{display:flex}
+#lb b{font:700 8cqh/1.1 "Stardos Stencil","Stencil",Impact,serif;color:#ffd84a}
+#lb p{margin:0;min-height:1.2em;font-size:4.6cqh}
+#lbName{margin:1.5cqh 0;min-width:15ch;padding:1cqh 2cqw;border:.6cqh solid #e08a1e;background:#0b1a29;color:#fff;font-size:9cqh;line-height:1.15;white-space:pre}
+#lbName i{font-style:normal;color:#ffd84a;animation:lbBlink 1s steps(2) infinite}
+@keyframes lbBlink{50%{opacity:0}}
+#lbKeys{display:grid;grid-template-columns:repeat(13,1fr);gap:1.4cqh;width:100%;flex:1;margin-top:1.5cqh}
+#lbKeys button{font:inherit;font-size:6cqh;padding:0;border:.6cqh solid #0b1a29;border-radius:1.4cqh;background:#fdf3d8;color:#17324d;cursor:pointer}
+#lbKeys .word{font-size:4.2cqh}#lbKeys .send{background:#3f8f3a;color:#fff;font-size:5.4cqh}#lbKeys .skip{background:#5c5f66;color:#fff;font-size:5.4cqh}
+#lbKeys .at{border-color:#ffd84a;box-shadow:0 0 0 .7cqh #e08a1e}
+#lbList{display:grid;grid-template-rows:repeat(9,1fr);grid-auto-flow:column;grid-auto-columns:1fr;gap:.7cqh 1.4cqw;width:100%;flex:1;margin:1.5cqh 0}
+#lbList div{display:flex;align-items:center;gap:.8cqw;padding:0 1cqw;background:#0b1a29c0;font-size:4.3cqh;min-width:0;white-space:nowrap}
+#lbList span:nth-child(1){color:#ff9b2f;width:2.2ch;text-align:right}#lbList span:nth-child(2){flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}#lbList span:nth-child(3){color:#ffd84a}
+#lbList .me{background:#ffd84a;color:#17324d}#lbList .me span{color:inherit}
+#lbOpen.on{display:block;position:absolute;right:1.5%;top:2%;height:10%;max-width:40%;padding:0 1.2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;font-size:clamp(12px,1.5vmax,20px);border:2px solid #ffd84a;border-radius:6px;background:#0b1a29;color:#ffd84a;cursor:pointer}
 /* iPhone browser tabs: the bars only leave when the page itself scrolls. "tall" gives the page room to scroll behind the
    fixed stage, and "swipe" shows a card that lets one swipe through. After that the page is left where it is, so the bars stay away. */
 #tuck,#full-h{display:none}
@@ -76,7 +95,10 @@ kbd{font:inherit;background:#fdf3d8;color:#17324d;padding:1px 7px;border-radius:
 @keyframes tuck{from{transform:translateY(16px)}60%,to{transform:translateY(-10px)}}
 @media(prefers-reduced-motion:reduce){#tuck svg{animation:none}}
 </style></head><body>
-<div id="stage"><div id="cab"><canvas id="c" width="1920" height="1080" tabindex="0" aria-label="Super Snap Brothers game"></canvas></div>
+<div id="stage"><div id="cab"><canvas id="c" width="1920" height="1080" tabindex="0" aria-label="Super Snap Brothers game"></canvas>
+<div id="lb"><div id="lbPost"><b id="lbScore"></b><div id="lbName"></div><p id="lbMsg" role="status"></p><div id="lbKeys"></div></div>
+<div id="lbTop"><b>TOP 25</b><p id="lbRank" role="status"></p><div id="lbList"></div><p id="lbNext"></p></div></div>
+<button id="lbOpen" type="button" tabindex="-1"></button></div>
 <div id="pad"><div id="move" class="zone"><div id="base"><i></i><i></i><div id="knob"></div></div></div>
 <div id="acts" class="zone"><div id="bB" class="act">B</div><div id="bA" class="act">A</div></div>
 <button id="hold" class="chip" type="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="5"/></svg></button>
@@ -85,5 +107,5 @@ kbd{font:inherit;background:#fdf3d8;color:#17324d;padding:1px 7px;border-radius:
 <div id="full-h"></div>
 <div id="tuck"><svg viewBox="0 0 100 100"><path d="M50 88V16M24 42l26-26 26 26"/></svg><b>Swipe up for full screen</b><button id="skip" type="button">Play without it</button></div>
 <p id="keys"><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> move</span><span><kbd>Space</kbd> jump</span><span><kbd>X</kbd> hit</span><span>or use a gamepad</span><button id="full" type="button">Full screen (F)</button></p>
-<script src="config.js"></script><script src="art.js"></script><script src="audio.js"></script><script src="game.js"></script>
+<script src="../assets/leaderboard.js"></script><script src="config.js"></script><script src="art.js"></script><script src="audio.js"></script><script src="game.js"></script>
 </body></html>

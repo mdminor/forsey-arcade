@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0A1226">
 <title>Forsey Boost</title>
-<meta name="claude:search" content="A mobile endless-runner game in the style of Subway Surfers. Swipe to switch lanes, jump barriers and slide under gates on a glowing dawn highway while collecting gold coins; grab a rocket to fly, and launch through gold rings at the end of each road. Four levels, three hits per level, sound and a personal best.">
+<meta name="claude:search" content="A mobile endless-runner game in the style of Subway Surfers. Swipe to switch lanes, jump barriers and slide under gates on a glowing dawn highway while collecting gold coins; grab a rocket to fly, and launch through gold rings at the end of each road. Four levels plus a final no-finish-line level that keeps speeding up, three hits per level, sound and a personal best.">
 <meta name="description" content="Run the dawn highway, grab the Forsey coins, ride the rocket to the next level.">
 <meta property="og:title" content="Forsey Boost">
 <meta property="og:description" content="Run the dawn highway, grab the Forsey coins, ride the rocket to the next level.">
@@ -102,13 +102,13 @@ p{font-size:19px;line-height:1.4;font-weight:600;margin-top:14px;color:#DCE8FF}
   </div></div>
 
   <div class="ov" id="ovWin"><div class="card">
-    <div class="kicker">All 4 levels cleared</div>
+    <div class="kicker" id="winKick">Overdrive complete</div>
     <h2 style="font-size:52px">MAX FORSEY<br>LEVEL!</h2>
     <img class="hero" id="winImg" alt="Forsey rocket">
     <div class="stats"><div><b id="winTotal">0</b><span>Total score</span></div><div><b id="winBest">0</b><span>Personal best</span></div></div>
     <div id="winNew"></div>
     <div id="lbWin"></div>
-    <button class="btn" id="bEndless">BONUS: ENDLESS ROAD</button>
+    <button class="btn" id="bEndless">RUN OVERDRIVE AGAIN</button>
     <button class="btn alt" id="bAgain">Play again from Level 1</button>
   </div></div>
 </div>
@@ -123,6 +123,8 @@ const CORE = (() => {
     { n: 2, name: 'Rush Hour',     len: 850,  v0: 19, v1: 24, gap: 1.25, pats: ['bar', 'block', 'block2', 'barAll', 'gate', 'gate2', 'coins'], rocket: [.5] },
     { n: 3, name: 'Skyway Sprint', len: 1050, v0: 22, v1: 28, gap: 1.08, pats: ['bar', 'block2', 'barAll', 'gate2', 'gateAll', 'zig', 'coins'], rocket: [.35, .7] },
     { n: 4, name: 'Max Boost',     len: 1250, v0: 25, v1: 32, gap: .95,  pats: ['bar', 'block2', 'barAll', 'gate2', 'gateAll', 'zig', 'combo', 'combo'], rocket: [.4, .75] },
+    // Level 5 has no finish line: every 30 s the road speeds up and the gaps shrink, until nobody can keep up
+    { n: 5, name: 'Overdrive',     len: Infinity, v0: 28, v1: 28, step: 3, every: 30, gap: .95, gapStep: .045, gapMin: .5, pats: ['bar', 'block2', 'barAll', 'gate2', 'gateAll', 'zig', 'combo', 'combo'], rocket: [], rocketEvery: 50, overdrive: true },
   ];
   // obstacle sizes: half-width, top height
   const SIZE = { bar: .85, gate: 9, block: 2.5 };
@@ -130,7 +132,7 @@ const CORE = (() => {
   function World(L, rnd = Math.random) {
     const lv = L;
     const w = { lv, d: 0, v: lv.v0, lane: 0, x: 0, y: 0, vy: 0, air: false, slide: 0, fly: 0, flyY: 0, hits: 0, maxHits: 3, inv: 0, slow: 1,
-      coins: 0, rings: 0, objs: [], events: [], phase: 'run', t: 0, next: 45, edge: lv.len, rockets: lv.rocket.map(f => f * lv.len), launchT: 0, streak: 0, streakT: -9 };
+      coins: 0, rings: 0, objs: [], events: [], phase: 'run', t: 0, next: 45, edge: lv.len, rockets: lv.rocket.map(f => f * lv.len), launchT: 0, tier: 0, base: lv.v0, nextRocket: lv.overdrive ? lv.v0 * 25 : Infinity, streak: 0, streakT: -9 };
     const ev = e => w.events.push(e);
     const pick = a => a[Math.floor(rnd() * a.length)];
     const lanes = [-1, 0, 1];
@@ -161,9 +163,11 @@ const CORE = (() => {
       const horizon = w.d + 220;
       while (w.next < Math.min(horizon, w.edge - 40)) {
         if (w.rockets.length && w.next > w.rockets[0]) { w.rockets.shift(); add('rocket', w.next, pick(lanes), { y: 1.1 }); w.next += 18; continue; }
+        if (w.next > w.nextRocket) { w.nextRocket += Math.max(w.v, lv.v0) * lv.rocketEvery; add('rocket', w.next, pick(lanes), { y: 1.1 }); w.next += 18; continue; }
         const len = chunk(w.next, pick(lv.pats));
-        const vAt = lv.v0 + (lv.v1 - lv.v0) * Math.min(1, w.next / lv.len);
-        w.next += len + vAt * lv.gap * (.85 + rnd() * .4);
+        const vAt = lv.overdrive ? lv.v0 + lv.step * w.tier : lv.v0 + (lv.v1 - lv.v0) * Math.min(1, w.next / lv.len);
+        const gap = lv.overdrive ? Math.max(lv.gapMin, lv.gap - lv.gapStep * w.tier) : lv.gap;
+        w.next += len + vAt * gap * (.85 + rnd() * .4);
       }
       if (w.edge < Infinity && !w.tokens && w.d > w.edge - 260) { w.tokens = true; for (const l of lanes) add('token', w.edge - 18, l, { y: 1.1 }); }
     }
@@ -183,7 +187,10 @@ const CORE = (() => {
       if (w.phase === 'over' || w.phase === 'done') return;
       w.t += dt;
       const prog = Math.min(1, w.d / Math.min(lv.len, 4000));
-      const base = w.edge === Infinity ? Math.min(40, lv.v0 + (lv.v1 - lv.v0) * w.d / lv.len) : lv.v0 + (lv.v1 - lv.v0) * prog;
+      let base;
+      if (lv.overdrive) { const tier = Math.floor(w.t / lv.every); if (tier > w.tier) { w.tier = tier; ev({ k: 'tier', tier, kmh: Math.round((lv.v0 + lv.step * tier) * 3.6) }); }
+        w.base += (lv.v0 + lv.step * w.tier - w.base) * Math.min(1, dt * 1.2); base = w.base; }
+      else base = lv.v0 + (lv.v1 - lv.v0) * prog;
       w.slow = Math.min(1, w.slow + dt * .45);
       w.v = base * w.slow * (w.phase === 'launch' ? 1.35 : 1) * (w.fly ? 1.15 : 1);
       const d0 = w.d; w.d += w.v * dt;
@@ -370,7 +377,8 @@ const DESC = [
   'Warm-up run. Swipe around the cargo pallets and jump the striped barriers. Grab the rocket for a free flight.',
   'Faster now. Glowing gates join the road: swipe down to slide under them.',
   'Faster again, two rockets, and pallets that make you weave. Plan two lanes ahead.',
-  'Top speed. Pallets and barriers stack up together. Reach the edge for Max Forsey Level.',
+  'Top speed. Pallets and barriers stack up together. Reach the edge to unlock the final level.',
+  'The final level has no finish line. Every 30 seconds the road gets faster, until nobody can keep up. Go as far as you can: every metre counts.',
 ];
 const $ = id => document.getElementById(id);
 const img = s => { const i = new Image(); i.src = s; return i; };
@@ -470,6 +478,7 @@ const sfx = {
   hit() { if (!A.ctx) return; const t = A.ctx.currentTime; noise(A.sfx, t, .35, .55, 'lowpass', 1600); osc(A.sfx, t, 40, .35, 'square', .2, { lp: 400, glide: -12 }); },
   boost() { if (!A.ctx) return; const t = A.ctx.currentTime; noise(A.sfx, t, 1.2, .35, 'bandpass', 300, { fTo: 4000, att: .05, q: 1 }); osc(A.sfx, t, 44, .6, 'sawtooth', .25, { lp: 800, glide: 24, gt: .6 });
     [68, 71, 75, 80].forEach((m, i) => osc(A.sfx, t + .1 + i * .07, m, .5, 'sine', .12)); },
+  speed() { if (!A.ctx) return; const t = A.ctx.currentTime; noise(A.sfx, t, .6, .3, 'bandpass', 300, { fTo: 5000, q: 1.5 }); [68, 75, 80].forEach((m, i) => osc(A.sfx, t + i * .08, m, .3, 'square', .05, { lp: 3000 })); },
   ring() { if (!A.ctx) return; const t = A.ctx.currentTime; [75, 80, 83, 87].forEach((m, i) => osc(A.sfx, t + i * .04, m, .4, 'sine', .1)); },
   clear() { if (!A.ctx) return; const t = A.ctx.currentTime; [[0, 68], [.12, 71], [.24, 75], [.36, 80], [.6, 80], [.72, 83]].forEach(([d, m]) => { osc(A.sfx, t + d, m, .5, 'square', .06, { lp: 3000 }); osc(A.sfx, t + d, m - 12, .5, 'sine', .14); }); },
   over() { if (!A.ctx) return; const t = A.ctx.currentTime; [[0, 63], [.25, 61], [.5, 59], [.75, 56]].forEach(([d, m], i) => osc(A.sfx, t + d, m, i === 3 ? 1 : .28, 'sawtooth', .12, { lp: 1200, glide: i === 3 ? -5 : 0, gt: .9 })); },
@@ -480,46 +489,47 @@ function setMuted(m) { A.muted = m; try { localStorage.setItem('forseyBoost.mute
 const G = { mode: 'title', L: 0, w: null, total: 0, levelStart: 0, endless: false, fx: [], texts: [], banner: null, shake: 0, flash: 0, hint: 0, titleT: 0 };
 function startLevel(L, endless = false) {
   G.L = L; G.endless = endless; const lv = Object.assign({}, LEVELS[L]);
-  if (endless) { lv.len = 2400; lv.v0 = 26; lv.v1 = 40; lv.name = 'Endless Road'; lv.rocket = [.15, .35, .55, .75, .95]; }
-  G.w = World(lv); if (endless) G.w.edge = Infinity;
-  G.fx = []; G.texts = []; G.banner = null; G.levelStart = G.total; G.hint = L === 0 && !endless ? 6 : 0;
-  A.bpm = [118, 122, 126, 130][L] + (endless ? 4 : 0);
+  G.w = World(lv);
+  G.fx = []; G.texts = []; G.banner = null; G.levelStart = G.total; G.hint = L === 0 ? 6 : 0;
+  A.bpm = [118, 122, 126, 130, 132][L];
 }
 function showOv(id) { for (const o of document.querySelectorAll('.ov')) o.classList.toggle('on', o.id === id); }
 function intro(L) {
   startLevel(L); G.mode = 'level';
-  $('lvKick').textContent = `Level ${L + 1} of 4`; $('lvName').textContent = LEVELS[L].name; $('lvDesc').textContent = DESC[L];
-  $('lvLen').textContent = LEVELS[L].len.toLocaleString() + ' m'; $('lvSpd').textContent = Math.round(LEVELS[L].v1 * 3.6);
+  $('lvKick').textContent = L === 4 ? 'Final level · 5 of 5' : `Level ${L + 1} of 5`; $('lvName').textContent = LEVELS[L].name; $('lvDesc').textContent = DESC[L];
+  $('lvLen').textContent = LEVELS[L].len === Infinity ? '∞' : LEVELS[L].len.toLocaleString() + ' m'; $('lvLen').nextElementSibling.textContent = LEVELS[L].len === Infinity ? 'No finish line' : 'To the edge';
+  $('lvSpd').textContent = Math.round(LEVELS[L].v1 * 3.6); $('lvSpd').nextElementSibling.textContent = L === 4 ? 'Start speed km/h' : 'Top speed km/h';
   showOv('ovLevel');
 }
 function play() { G.mode = 'play'; showOv(null); }
-function saveBest() { let isNew = false; if (G.total > best.score) { best.score = G.total; isNew = true; } const lvl = G.endless ? 5 : G.L + 1; if (lvl > best.level) best.level = lvl; store.set(best); return isNew; }
+function saveBest() { let isNew = false; if (G.total > best.score) { best.score = G.total; isNew = true; } const lvl = G.L + 1; if (lvl > best.level) best.level = lvl; store.set(best); return isNew; }
 function levelClear() {
   const w = G.w; G.mode = 'clear'; sfx.clear(); G.total = G.levelStart + w.score(); saveBest();
   banner('LEVEL UP!', `Level ${G.L + 2 > 4 ? 'MAX' : G.L + 2} reached`, T.accent, true);
-  if (G.L === 3) { setTimeout(win, 1400); return; }
   setTimeout(() => {
     $('clKick').textContent = `Level ${G.L + 1} cleared`; $('clCoins').textContent = w.coins; $('clRings').textContent = `${w.rings}/7`;
     $('clScore').textContent = w.score().toLocaleString(); $('clTotal').textContent = G.total.toLocaleString();
-    $('clNext').textContent = `Next up: Level ${G.L + 2}, ${LEVELS[G.L + 1].name}.`; showOv('ovClear');
+    $('clNext').textContent = G.L === 3 ? 'Next up: the final level, Overdrive. No finish line, and it keeps getting faster.' : `Next up: Level ${G.L + 2}, ${LEVELS[G.L + 1].name}.`; showOv('ovClear');
   }, 1400);
-}
-function win() {
-  G.mode = 'win'; const isNew = saveBest();
-  $('winTotal').textContent = G.total.toLocaleString(); $('winBest').textContent = best.score.toLocaleString();
-  $('winNew').innerHTML = isNew ? '<span class="new">NEW PERSONAL BEST</span>' : ''; showOv('ovWin'); postBox('lbWin', 5);
 }
 function gameOver() {
   const w = G.w; G.mode = 'over'; sfx.over(); G.shake = .6;
   G.total = G.levelStart + w.score();
   const isNew = saveBest();
+  if (G.L === 4) { setTimeout(() => finale(isNew), 900); return; }
   setTimeout(() => {
-    $('goKick').textContent = G.endless ? 'Bonus: Endless Road' : `Level ${G.L + 1}: ${LEVELS[G.L].name}`;
+    $('goKick').textContent = `Level ${G.L + 1}: ${LEVELS[G.L].name}`;
     $('goDist').textContent = Math.floor(w.d).toLocaleString() + ' m'; $('goCoins').textContent = w.coins;
-    $('goMsg').textContent = G.endless ? `Final total: ${G.total.toLocaleString()}.` + (isNew ? ' New personal best!' : '')
-      : w.d > w.edge * .75 ? `So close: ${Math.max(0, Math.round(w.edge - w.d))} m from the edge.` : 'Three hits and the battery’s flat. Shake it off and run it back.';
-    showOv('ovOver'); postBox('lbOver', G.endless ? 5 : G.L + 1);
+    $('goMsg').textContent = w.d > w.edge * .75 ? `So close: ${Math.max(0, Math.round(w.edge - w.d))} m from the edge.` : 'Three hits and the battery’s flat. Shake it off and run it back.';
+    showOv('ovOver'); postBox('lbOver', G.L + 1);
   }, 900);
+}
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function finale(isNew) {
+  const w = G.w; G.mode = 'win';
+  $('winKick').textContent = `${Math.floor(w.d).toLocaleString()} m · ${clock(w.t)} · top ${Math.round((LEVELS[4].v0 + LEVELS[4].step * w.tier) * 3.6)} km/h`;
+  $('winTotal').textContent = G.total.toLocaleString(); $('winBest').textContent = best.score.toLocaleString();
+  $('winNew').innerHTML = isNew ? '<span class="new">NEW PERSONAL BEST</span>' : ''; showOv('ovWin'); postBox('lbWin', 5);
 }
 function titleScreen() {
   G.mode = 'title'; G.w = null; A.bpm = 118;
@@ -535,11 +545,11 @@ tap('bTop', () => LB.openBoard(LBG, { accent: LBA }));
 tap('bPlay', () => { G.total = 0; intro(0); });
 tap('bGo', play);
 tap('bNext', () => intro(G.L + 1));
-const retry = () => { G.total = G.levelStart; if (G.endless) { startLevel(3, true); play(); } else intro(G.L); };
+const retry = () => { G.total = G.levelStart; intro(G.L); };
 tap('bRetry', retry); tap('bRestart', retry);
 tap('bMenu', titleScreen); tap('bMenu2', titleScreen);
 tap('bResume', () => { G.mode = 'play'; showOv(null); });
-tap('bEndless', () => { startLevel(3, true); play(); });
+tap('bEndless', () => { G.total = G.levelStart; intro(4); });
 tap('bAgain', () => { G.total = 0; intro(0); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (G.mode === 'play') { G.mode = 'pause'; showOv('ovPause'); } if (A.ctx) A.ctx.suspend(); }
@@ -587,6 +597,7 @@ function handleEvents(rp) {
     else if (e.k === 'boost') { sfx.boost(); playVO(); A.boost = 5; G.flash = .5; banner("You've got the", 'FORSEY BOOST!!!', T.accent, true); }
     else if (e.k === 'launch') { sfx.boost(); playVO(); A.boost = 6; G.flash = .7; banner('FORSEY BOOST!', 'Steer through the rings', T.accent, true); }
     else if (e.k === 'ring') { sfx.ring(); G.texts.push({ x: 270, y: 300, s: '+50', t: 0, c: T.accent }); }
+    else if (e.k === 'tier') { banner('SPEED UP!', `${e.kmh} km/h`, T.ember); sfx.speed(); A.bpm = Math.min(170, 132 + e.tier * 3); }
     else if (e.k === 'clear') levelClear();
     else if (e.k === 'over') gameOver();
   }
@@ -729,7 +740,7 @@ function txt(s, x, y, size, fill, stroke, align = 'center', italic = true) {
 function hud(w, t) {
   // panel
   ctx.fillStyle = 'rgba(11,21,48,.72)'; ctx.beginPath(); ctx.roundRect(12, 12, 516, 118, 22); ctx.fill(); ctx.strokeStyle = hexA(T.sky, .5); ctx.lineWidth = 2; ctx.stroke();
-  txt(G.endless ? 'ENDLESS' : `LEVEL ${G.L + 1}`, 30, 40, 22, T.accent, null, 'left');
+  txt(`LEVEL ${G.L + 1}`, 30, 40, 22, T.accent, null, 'left');
   txt((G.levelStart + w.score()).toLocaleString(), 270, 42, 34, '#fff', null);
   for (const [k, b] of Object.entries(BTN)) { ctx.fillStyle = 'rgba(143,216,255,.15)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); ctx.strokeStyle = T.sky; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#fff';
     if (k === 'pause') { ctx.fillRect(b.x - 7, b.y - 9, 5, 18); ctx.fillRect(b.x + 2, b.y - 9, 5, 18); }
@@ -743,7 +754,9 @@ function hud(w, t) {
   if (w.edge < Infinity) { const p = Math.min(1, w.d / w.edge); const g = ctx.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, T.main); g.addColorStop(1, T.accent); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(bx, by, Math.max(14, bw * p), 14, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx + bw * p, by + 7, 8, 0, 7); ctx.fill();
     txt(`${Math.max(0, Math.round(w.edge - w.d))} m to the edge`, bx + bw / 2, by + 28, 12, T.sky, null, 'center', false); }
-  else txt(`${Math.floor(w.d).toLocaleString()} m`, bx + bw / 2, by + 7, 16, '#fff');
+  else { const lv = w.lv, into = (w.t % lv.every) / lv.every, g = ctx.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, T.sky); g.addColorStop(1, T.ember);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(bx, by, Math.max(14, bw * into), 14, 7); ctx.fill();
+    txt(`${clock(w.t)} · ${Math.round(w.v * 3.6)} km/h · faster in ${Math.ceil(lv.every - w.t % lv.every)}s`, bx + bw / 2, by + 28, 12, T.sky, null, 'center', false); }
   // batteries
   for (let i = 0; i < 3; i++) { const x = 424 + i * 30, on = i < w.maxHits - w.hits; ctx.strokeStyle = on ? '#7CFFB2' : 'rgba(255,255,255,.3)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(x, 82, 22, 22, 5); ctx.stroke(); ctx.fillRect && (ctx.fillStyle = ctx.strokeStyle); ctx.fillRect(x + 8, 78, 6, 4);

@@ -379,7 +379,8 @@ const LB = (() => {
     return modal;
   }
   const fmt = n => Number(n).toLocaleString();
-  const lvl = (game, l) => l == null ? '' : l >= 5 ? 'MAX' : 'L' + l;
+  const MAXL = { 'forsey-drop': 7, 'forsey-boost': 5, 'boardroom-blast': 5 };
+  const lvl = (game, l) => l == null ? '' : l >= (MAXL[game] || 5) ? 'MAX' : 'L' + l;
   async function openBoard(game, opts = {}) {
     const m = ensure(); if (opts.accent) m.style.setProperty('--lb-accent', opts.accent);
     m.querySelector('.lb-head b').textContent = opts.title || TITLES[game] || game;

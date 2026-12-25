@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#FFF4D6">
 <title>Forsey Drop</title>
-<meta name="claude:search" content="A mobile merge-the-fruit puzzle game in the style of Suika (the watermelon game). Drag to aim and drop fruit with faces into a glass jar; two matching fruit merge into a bigger one, up to a giant watermelon. Four levels with score goals, a narrowing jar, a shot clock, sound, and a personal best.">
+<meta name="claude:search" content="A mobile merge-the-fruit puzzle game in the style of Suika (the watermelon game). Drag to aim and drop fruit with faces into a glass jar; two matching fruit merge into a bigger one, up to a giant watermelon. Six levels with score goals, a narrowing jar, a shot clock, sound, and a personal best.">
 <meta name="description" content="Drop the execs, merge the fruit, make a Mega Melon Brandon.">
 <meta property="og:title" content="Forsey Drop">
 <meta property="og:description" content="Drop the execs, merge the fruit, make a Mega Melon Brandon.">
@@ -67,7 +67,7 @@ p{font-size:21px;line-height:1.35;font-weight:500;margin-top:14px}
   </div></div>
 
   <div class="ov" id="ovLevel"><div class="card">
-    <div class="kicker" id="lvKick">Level 1 of 4</div>
+    <div class="kicker" id="lvKick">Level 1 of 6</div>
     <h2 id="lvName">Fresh Picks</h2>
     <p id="lvDesc"></p>
     <div class="stats"><div><b id="lvTarget">600</b><span>Score to clear</span></div></div>
@@ -100,7 +100,7 @@ p{font-size:21px;line-height:1.35;font-weight:500;margin-top:14px}
   </div></div>
 
   <div class="ov" id="ovWin"><div class="card">
-    <div class="kicker">All 4 levels cleared</div>
+    <div class="kicker">All 6 levels cleared</div>
     <h1 style="font-size:52px">MAX FORSEY<br>LEVEL!</h1>
     <img class="hero" id="winImg" alt="Mega Melon Brandon">
     <div class="stats"><div><b id="winTotal">0</b><span>Total score</span></div><div><b id="winBest">0</b><span>Personal best</span></div></div>
@@ -125,6 +125,8 @@ const CORE = (() => {
     { n: 2, name: 'Squeeze Play', jarW: 420, target: 1000,  pool: [0.40, 0.33, 0.20, 0.07],   cool: 0.50, clock: 0 },
     { n: 3, name: 'Juice Rush',   jarW: 385, target: 1500,  pool: [0.40, 0.32, 0.20, 0.08],   cool: 0.40, clock: 4 },
     { n: 4, name: 'Mega Melon',   jarW: 355, target: 2200, pool: [0.38, 0.32, 0.20, 0.10],   cool: 0.35, clock: 3 },
+    { n: 5, name: 'Fruit Frenzy', jarW: 340, target: 2800, pool: [0.36, 0.32, 0.21, 0.11],   cool: 0.30, clock: 2.5 },
+    { n: 6, name: 'Melon Madness', jarW: 328, target: 3500, pool: [0.34, 0.32, 0.22, 0.12],  cool: 0.30, clock: 2 },
   ];
 
   function World(level, rnd = Math.random) {
@@ -277,7 +279,8 @@ const LB = (() => {
     return modal;
   }
   const fmt = n => Number(n).toLocaleString();
-  const lvl = (game, l) => l == null ? '' : l >= 5 ? 'MAX' : 'L' + l;
+  const MAXL = { 'forsey-drop': 7, 'forsey-boost': 5, 'boardroom-blast': 5 };
+  const lvl = (game, l) => l == null ? '' : l >= (MAXL[game] || 5) ? 'MAX' : 'L' + l;
   async function openBoard(game, opts = {}) {
     const m = ensure(); if (opts.accent) m.style.setProperty('--lb-accent', opts.accent);
     m.querySelector('.lb-head b').textContent = opts.title || TITLES[game] || game;
@@ -335,7 +338,9 @@ const DESC = [
   'Warm-up round. Merge Steve plums into Cooper oranges and keep going.',
   'The jar gets narrower and Rob grapefruits can now drop in. Plan your stacks.',
   'Narrower again and faster. A shot clock drops for you if you wait 4 seconds.',
-  'Tightest jar, 3-second shot clock. Make a Mega Melon Brandon to reach Max Forsey Level.',
+  'Tighter jar and a 3-second shot clock. Make a Mega Melon Brandon if you can.',
+  'Even tighter, and the shot clock drops your fruit after 2.5 seconds. No time to line it up twice.',
+  'The final level: the tightest jar and a 2-second shot clock. Clear it to reach Max Forsey Level.',
 ];
 const $ = id => document.getElementById(id);
 const IMG = KEYS.map(k => { const i = new Image(); i.src = FRUIT[k].src; return i; });
@@ -443,18 +448,18 @@ function startLevel(L, endless = false) {
   const lv = Object.assign({}, LEVELS[L]); if (endless) { lv.target = Infinity; lv.name = 'Endless Jar'; }
   G.w = World(lv); G.cur = G.w.pick(); G.next = G.w.pick(); G.fx = []; G.texts = []; G.banner = null; G.maxTier = 0;
   G.levelStart = G.total; G.ready = 1; G.readyAt = now(); G.aim = 270; G.holding = false; G.queued = false;
-  A.bpm = [112, 116, 124, 130][L];
+  A.bpm = [112, 116, 124, 130, 134, 138][L];
 }
 function showOv(id) { for (const o of document.querySelectorAll('.ov')) o.classList.toggle('on', o.id === id); }
 function intro(L) {
   startLevel(L); G.mode = 'level';
-  $('lvKick').textContent = `Level ${L + 1} of 4`; $('lvName').textContent = LEVELS[L].name;
+  $('lvKick').textContent = L === 5 ? 'Final level · 6 of 6' : `Level ${L + 1} of 6`; $('lvName').textContent = LEVELS[L].name;
   $('lvDesc').textContent = DESC[L]; $('lvTarget').textContent = LEVELS[L].target.toLocaleString();
   showOv('ovLevel');
 }
 function play() { G.mode = 'play'; G.readyAt = now(); showOv(null); }
 function saveBest() {
-  const reached = G.endless ? 5 : G.L + 1; let isNew = false;
+  const reached = G.endless ? 7 : G.L + 1; let isNew = false;
   if (G.total > best.score) { best.score = G.total; isNew = true; }
   if (reached > best.level) best.level = reached;
   if (G.melons > best.melons) best.melons = G.melons;
@@ -463,7 +468,7 @@ function saveBest() {
 function levelClear() {
   G.mode = 'clear'; sfx.clear(); confetti(270, 400, 120);
   const ls = G.w.score; G.total = G.levelStart + ls; saveBest();
-  if (G.L === 3) { setTimeout(win, 1100); return; }
+  if (G.L === 5) { setTimeout(win, 1100); return; }
   setTimeout(() => {
     $('clKick').textContent = `Level ${G.L + 1} cleared`; $('clScore').textContent = ls.toLocaleString(); $('clTotal').textContent = G.total.toLocaleString();
     $('clNext').textContent = `Next up: Level ${G.L + 2}, ${LEVELS[G.L + 1].name}. The jar gets narrower.`;
@@ -474,7 +479,7 @@ function win() {
   G.mode = 'win'; const isNew = saveBest();
   $('winTotal').textContent = G.total.toLocaleString(); $('winBest').textContent = best.score.toLocaleString();
   $('winNew').innerHTML = isNew ? '<span class="new">NEW PERSONAL BEST</span>' : '';
-  showOv('ovWin'); postBox('lbWin', 5); confetti(270, 300, 200); sfx.melon();
+  showOv('ovWin'); postBox('lbWin', 7); confetti(270, 300, 200); sfx.melon();
 }
 function gameOver() {
   G.mode = 'over'; sfx.over(); G.shake = .5;
@@ -488,13 +493,13 @@ function gameOver() {
     $('goNeed').nextElementSibling.textContent = G.endless ? 'Personal best' : 'Needed';
     $('goMsg').textContent = G.endless ? `Final total: ${G.total.toLocaleString()}.` + (isNew ? ' New personal best!' : '')
       : ls >= LEVELS[G.L].target * .8 ? 'So close! One more go.' : 'The jar overflowed. Shake it off and try again.';
-    showOv('ovOver'); postBox('lbOver', G.endless ? 5 : G.L + 1);
+    showOv('ovOver'); postBox('lbOver', G.endless ? 7 : G.L + 1);
   }, 900);
 }
 function titleScreen() {
   G.mode = 'title'; G.w = null; A.bpm = 112;
   const s = $('titleStats');
-  s.innerHTML = best.score ? `<div><b>${best.score.toLocaleString()}</b><span>Personal best</span></div><div><b>${best.level > 4 ? 'MAX' : best.level || '–'}</b><span>Best level</span></div>` : '';
+  s.innerHTML = best.score ? `<div><b>${best.score.toLocaleString()}</b><span>Personal best</span></div><div><b>${best.level > 6 ? 'MAX' : best.level || '–'}</b><span>Best level</span></div>` : '';
   showOv('ovTitle'); showTop();
 }
 $('chainTitle').innerHTML = KEYS.map((k, i) => `<div><img src="${FRUIT[k].src}" alt="">${WHO[i]}</div>`).join('');
@@ -508,11 +513,11 @@ tap('bTop', () => LB.openBoard(LBG, { accent: LBA }));
 tap('bPlay', () => { G.total = 0; G.melons = 0; intro(0); });
 tap('bGo', play);
 tap('bNext', () => intro(G.L + 1));
-tap('bRetry', () => { G.total = G.levelStart; if (G.endless) { startLevel(3, true); play(); } else intro(G.L); });
+tap('bRetry', () => { G.total = G.levelStart; if (G.endless) { startLevel(5, true); play(); } else intro(G.L); });
 tap('bMenu', titleScreen); tap('bMenu2', titleScreen);
 tap('bResume', () => { G.mode = 'play'; showOv(null); });
-tap('bRestart', () => { G.total = G.levelStart; if (G.endless) { startLevel(3, true); play(); } else intro(G.L); });
-tap('bEndless', () => { startLevel(3, true); play(); });
+tap('bRestart', () => { G.total = G.levelStart; if (G.endless) { startLevel(5, true); play(); } else intro(G.L); });
+tap('bEndless', () => { startLevel(5, true); play(); });
 tap('bAgain', () => { G.total = 0; G.melons = 0; intro(0); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (G.mode === 'play') { G.mode = 'pause'; showOv('ovPause'); } if (A.ctx) A.ctx.suspend(); }

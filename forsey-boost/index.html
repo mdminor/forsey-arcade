@@ -137,7 +137,10 @@ const CORE = (() => {
     const pick = a => a[Math.floor(rnd() * a.length)];
     const lanes = [-1, 0, 1];
     const others = l => lanes.filter(q => q !== l);
-    const add = (k, z, lane, extra = {}) => w.objs.push(Object.assign({ k, z, lane, x: lane * LANE, y: 0 }, extra));
+    // looks only: the same obstacle can be drawn several ways so the road doesn't feel repetitive
+    const LOOK = { block: [['pallet', .3], ['rack', .25], ['vending', .2], ['van', .25]], bar: [['bar', .55], ['hole', .45]], gate: [['gate', .5], ['laser', .5]] };
+    const look = k => { const opts = LOOK[k]; if (!opts) return undefined; let u = rnd(), a = 0; for (const [v, p] of opts) { a += p; if (u < a) return v; } return opts[0][0]; };
+    const add = (k, z, lane, extra = {}) => w.objs.push(Object.assign({ k, z, lane, x: lane * LANE, y: 0, v: look(k) }, extra));
     const coinRow = (z0, n, lane, y = .9, step = 2.6) => { for (let i = 0; i < n; i++) add('coin', z0 + i * step, lane, { y }); };
     const coinArc = (zc, lane) => { for (let i = -3; i <= 3; i++) { const k = (i + 3) / 6; add('coin', zc + i * 1.9, lane, { y: .9 + 4 * (JH - .1) * k * (1 - k) }); } };
 
@@ -148,10 +151,10 @@ const CORE = (() => {
         case 'bar': { const l = pick(lanes); add('bar', z, l); coinArc(z, l); if (rnd() < .5) coinRow(z - 6, 5, pick(others(l))); return 6; }
         case 'block': { const l = pick(lanes); add('block', z, l); coinRow(z - 8, 6, pick(others(l))); return 4; }
         case 'block2': { const free = pick(lanes); for (const l of others(free)) add('block', z, l); coinRow(z - 10, 7, free); return 4; }
-        case 'barAll': { for (const l of lanes) add('bar', z, l); coinArc(z, pick(lanes)); return 6; }
+        case 'barAll': { const v = look('bar'); for (const l of lanes) add('bar', z, l, { v }); coinArc(z, pick(lanes)); return 6; }
         case 'gate': { const l = pick(lanes); add('gate', z, l); coinRow(z - 4, 4, l, .45); return 4; }
         case 'gate2': { const free = pick(lanes); for (const l of others(free)) add('gate', z, l); coinRow(z - 8, 6, free); return 4; }
-        case 'gateAll': { for (const l of lanes) add('gate', z, l); coinRow(z - 4, 4, pick(lanes), .45); return 4; }
+        case 'gateAll': { const v = look('gate'); for (const l of lanes) add('gate', z, l, { v }); coinRow(z - 4, 4, pick(lanes), .45); return 4; }
         case 'zig': { const a = pick(lanes), b = pick(others(a)); add('block', z, a); add('block', z, b); const free = lanes.find(q => q !== a && q !== b);
           const z2 = z + Math.max(14, v * .85), c = pick(others(free)); add('block', z2, free); add('block', z2, lanes.find(q => q !== free && q !== c));
           coinRow(z - 6, 4, free); coinRow(z2 - 6, 4, c); return z2 - z + 4; }
@@ -392,10 +395,10 @@ const VO = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwM
 const { LEVELS, World, LANE } = CORE;
 const T = { ground: '#13203A', main: '#FF7A2F', accent: '#FFD23F', sky: '#8FD8FF', night: '#0A1226', dusk: '#2B2F6B', ember: '#FF4E3A', glass: '#1B2A4A', ink: '#0B1530' };
 const DESC = [
-  'Warm-up run. Swipe around the cargo pallets and jump the striped barriers. Grab the rocket for a free flight.',
-  'Faster now. Glowing gates join the road: swipe down to slide under them.',
-  'Faster again, two rockets, and pallets that make you weave. Plan two lanes ahead.',
-  'Top speed. Pallets and barriers stack up together. Reach the edge to unlock the final level.',
+  'Warm-up run. Swipe around the cargo, vans and vending machines, and jump the barriers and gaps in the road. Grab the rocket for a free flight.',
+  'Faster now. Glowing gates and laser fences join the road: swipe down to slide under them.',
+  'Faster again, two rockets, and blockers that make you weave. Plan two lanes ahead.',
+  'Top speed. Blockers and barriers stack up together. Reach the edge to unlock the final level.',
   'The final level has no finish line. Every 30 seconds the road gets faster, until nobody can keep up. Go as far as you can: every metre counts.',
 ];
 const $ = id => document.getElementById(id);
@@ -684,6 +687,61 @@ function thing(o, t) {
   if (fade <= 0) return; ctx.globalAlpha = fade;
   if (o.k === 'coin') { if (o.done) { ctx.globalAlpha = 1; return; } const p = proj(o.x, o.y + .06 * Math.sin(t * 4 + o.z), o.z); if (!p) return; const r = .42 * p[2];
     if (r > 3) glow(p[0], p[1], r * 1.8, T.accent, .3); drawImg(COIN, IMGS.coin, p[0], p[1], r * 2.5, Math.sin(t * 3 + o.z) * .15); }
+  else if (o.k === 'bar' && o.v === 'hole') { // a gap in the road: jump it
+    const n0 = proj(o.x - 1.08, 0, o.z - 1.6), n1 = proj(o.x + 1.08, 0, o.z - 1.6), f1 = proj(o.x + 1.08, 0, o.z + 1.6), f0 = proj(o.x - 1.08, 0, o.z + 1.6); if (!n0 || !f0) return;
+    ctx.save(); ctx.beginPath(); ctx.moveTo(n0[0], n0[1]); ctx.lineTo(n1[0], n1[1]); ctx.lineTo(f1[0], f1[1]); ctx.lineTo(f0[0], f0[1]); ctx.closePath();
+    const g = ctx.createLinearGradient(0, f0[1], 0, n0[1]); g.addColorStop(0, '#000'); g.addColorStop(1, '#02030A'); ctx.fillStyle = g; ctx.fill(); ctx.clip();
+    const d0 = proj(o.x - 1.08, -.7, o.z + 1.6), d1 = proj(o.x + 1.08, -.7, o.z + 1.6);
+    if (d0 && d1) { const wg = ctx.createLinearGradient(0, f0[1], 0, d0[1]); wg.addColorStop(0, hexA('#3A4A70', .9)); wg.addColorStop(1, hexA('#3A4A70', 0)); ctx.fillStyle = wg;
+      ctx.beginPath(); ctx.moveTo(f0[0], f0[1]); ctx.lineTo(f1[0], f1[1]); ctx.lineTo(d1[0], d1[1]); ctx.lineTo(d0[0], d0[1]); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+    ctx.lineJoin = 'round'; ctx.strokeStyle = hexA(T.sky, .35); ctx.lineWidth = Math.max(2, n0[2] * .08); ctx.beginPath(); ctx.moveTo(n0[0], n0[1]); ctx.lineTo(n1[0], n1[1]); ctx.lineTo(f1[0], f1[1]); ctx.lineTo(f0[0], f0[1]); ctx.closePath(); ctx.stroke();
+    ctx.strokeStyle = '#DDF4FF'; ctx.lineWidth = Math.max(1, n0[2] * .025); ctx.stroke();
+    // hazard chevrons on the near lip
+    const hw = n1[0] - n0[0], lip = Math.max(2, n0[2] * .12); ctx.save(); ctx.beginPath(); ctx.rect(n0[0], n0[1], hw, lip); ctx.clip(); ctx.fillStyle = T.accent; ctx.fillRect(n0[0], n0[1], hw, lip);
+    ctx.fillStyle = '#1A2238'; const st = Math.max(4, hw / 8); for (let xx = n0[0] - lip; xx < n1[0] + lip; xx += st) { ctx.beginPath(); ctx.moveTo(xx, n0[1] + lip); ctx.lineTo(xx + st * .5, n0[1] + lip); ctx.lineTo(xx + st * .5 + lip, n0[1]); ctx.lineTo(xx + lip, n0[1]); ctx.fill(); } ctx.restore();
+    }
+  else if (o.k === 'gate' && o.v === 'laser') { // a laser fence: slide under the beams
+    const pl = proj(o.x - 1.05, 0, o.z), pr = proj(o.x + 1.05, 0, o.z), tl = proj(o.x - 1.05, 1.75, o.z); if (!pl || !pr || !tl) return; const u = pl[2];
+    for (const p of [pl, pr]) { ctx.fillStyle = '#1A2238'; ctx.fillRect(p[0] - u * .07, tl[1], u * .14, p[1] - tl[1]); ctx.fillStyle = '#3A4462'; ctx.fillRect(p[0] - u * .1, tl[1] + (p[1] - tl[1]) * .3, u * .2, (p[1] - tl[1]) * .42); }
+    const flick = .75 + .25 * Math.sin(t * 40 + o.z);
+    for (const yy of [1.12, 1.33, 1.54]) { const a = proj(o.x - 1.0, yy, o.z), b2 = proj(o.x + 1.0, yy, o.z); if (!a || !b2) continue;
+      ctx.lineCap = 'round'; ctx.strokeStyle = hexA('#FF2D55', .35 * flick); ctx.lineWidth = Math.max(4, u * .16); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,${200 + 40 * flick | 0},${210 + 40 * flick | 0},.95)`; ctx.lineWidth = Math.max(1.2, u * .035); ctx.stroke();
+      if (u > 8) { glow(a[0], a[1], u * .35, '#FF2D55', .6); glow(b2[0], b2[1], u * .35, '#FF2D55', .6); } } }
+  else if (o.k === 'block' && o.v && o.v !== 'pallet') {
+    const a = proj(o.x - 1, 0, o.z), b = proj(o.x + 1, 2.4, o.z), bk = proj(o.x - .9, 2.4, o.z + 2), bk2 = proj(o.x + .9, 2.4, o.z + 2); if (!a || !b || !bk) return;
+    const x0 = a[0], y0 = b[1], w = b[0] - a[0], h = a[1] - b[1], u = a[2], lw = Math.max(1, u * .025);
+    const top = col => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x0 + w * .03, y0); ctx.lineTo(bk[0], bk[1]); ctx.lineTo(bk2[0], bk2[1]); ctx.lineTo(x0 + w * .97, y0); ctx.fill(); };
+    if (o.v === 'rack') { // a server rack with blinking lights
+      top('#2A3350'); const g = ctx.createLinearGradient(x0, 0, x0 + w, 0); g.addColorStop(0, '#141A2C'); g.addColorStop(.5, '#2A3350'); g.addColorStop(1, '#10152A');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, Math.min(6, w * .05)); ctx.fill(); ctx.strokeStyle = '#5A6890'; ctx.lineWidth = lw; ctx.stroke();
+      const rows = 7, rh = h * .86 / rows;
+      for (let i = 0; i < rows; i++) { const yy = y0 + h * .07 + i * rh; ctx.fillStyle = '#1E2640'; ctx.fillRect(x0 + w * .08, yy + rh * .1, w * .84, rh * .8); ctx.strokeStyle = 'rgba(143,216,255,.25)'; ctx.lineWidth = lw * .6; ctx.strokeRect(x0 + w * .08, yy + rh * .1, w * .84, rh * .8);
+        if (w > 18) for (let k = 0; k < 4; k++) { const on = Math.sin(t * (3 + k) + i * 1.7 + o.z) > .2, col = k === 3 ? T.main : (i + k) % 3 ? '#7CFFB2' : T.sky;
+          ctx.fillStyle = on ? col : 'rgba(255,255,255,.12)'; ctx.fillRect(x0 + w * (.14 + k * .07), yy + rh * .38, Math.max(1, w * .035), Math.max(1, rh * .24)); }
+        if (w > 30) { ctx.fillStyle = 'rgba(0,0,0,.35)'; for (let k = 0; k < 5; k++) ctx.fillRect(x0 + w * (.55 + k * .07), yy + rh * .25, Math.max(1, w * .03), rh * .5); } }
+      if (w > 16) glow(x0 + w / 2, y0 + h, w * .5, T.sky, .3); }
+    else if (o.v === 'vending') { // a neon snack machine
+      top(shade(T.main, -.25)); const g = ctx.createLinearGradient(x0, 0, x0 + w, 0); g.addColorStop(0, shade(T.main, -.3)); g.addColorStop(.5, T.main); g.addColorStop(1, shade(T.main, -.45));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, Math.min(8, w * .07)); ctx.fill(); ctx.strokeStyle = '#5A1E08'; ctx.lineWidth = lw; ctx.stroke();
+      const gx = x0 + w * .08, gy = y0 + h * .14, gw = w * .6, gh = h * .62; ctx.fillStyle = '#0B1530'; ctx.fillRect(gx, gy, gw, gh);
+      const SN = [T.accent, T.sky, '#7CFFB2', '#FF6FA0', '#FFFFFF']; if (w > 14) for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) { ctx.fillStyle = SN[(r * 3 + c + Math.floor(o.z)) % 5]; ctx.fillRect(gx + gw * (.08 + c * .23), gy + gh * (.06 + r * .19), gw * .16, gh * .12); }
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + gw * .35, gy); ctx.lineTo(gx, gy + gh * .5); ctx.fill();
+      ctx.fillStyle = '#1A2238'; ctx.fillRect(x0 + w * .74, y0 + h * .2, w * .18, h * .3); ctx.fillStyle = T.accent; ctx.fillRect(x0 + w * .78, y0 + h * .56, w * .1, h * .04);
+      ctx.fillStyle = '#0B1530'; ctx.fillRect(x0 + w * .1, y0 + h * .82, w * .56, h * .09);
+      const fs = Math.max(5, w * .16); ctx.font = `800 italic ${fs}px Sora, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#FFF4D6'; if (fs > 8) ctx.fillText('SNAX', x0 + w * .38, y0 + h * .075);
+      if (w > 16) glow(x0 + w / 2, y0 + h * .4, w * .7, T.main, .25); }
+    else { // the back of a hover delivery van
+      top('#C9D3E8'); const g = ctx.createLinearGradient(x0, 0, x0 + w, 0); g.addColorStop(0, '#9AA8C6'); g.addColorStop(.5, '#F2F5FB'); g.addColorStop(1, '#8794B4');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0, y0, w, h * .9, [w * .18, w * .18, w * .04, w * .04]); ctx.fill(); ctx.strokeStyle = '#2B3248'; ctx.lineWidth = lw; ctx.stroke();
+      ctx.fillStyle = '#16213E'; ctx.beginPath(); ctx.roundRect(x0 + w * .1, y0 + h * .07, w * .8, h * .2, w * .06); ctx.fill(); ctx.fillStyle = 'rgba(143,216,255,.3)'; ctx.fillRect(x0 + w * .14, y0 + h * .09, w * .2, h * .06);
+      ctx.strokeStyle = 'rgba(43,50,72,.7)'; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0 + w / 2, y0 + h * .3); ctx.lineTo(x0 + w / 2, y0 + h * .82); ctx.stroke();
+      ctx.fillStyle = '#2B3248'; ctx.fillRect(x0 + w * .43, y0 + h * .5, w * .04, h * .08); ctx.fillRect(x0 + w * .53, y0 + h * .5, w * .04, h * .08);
+      drawImg(COIN, IMGS.coin, x0 + w / 2, y0 + h * .58, Math.max(4, w * .32));
+      for (const sx of [.06, .86]) { ctx.fillStyle = '#FF2D55'; ctx.fillRect(x0 + w * sx, y0 + h * .32, w * .08, h * .22); if (w > 16) glow(x0 + w * (sx + .04), y0 + h * .43, w * .2, '#FF2D55', .55); }
+      ctx.fillStyle = '#1A2238'; ctx.fillRect(x0 - w * .02, y0 + h * .82, w * 1.04, h * .08);
+      if (w > 16) glow(x0 + w / 2, y0 + h * .97, w * .55, T.sky, .5); ctx.fillStyle = hexA(T.sky, .9); ctx.fillRect(x0 + w * .15, y0 + h * .92, w * .7, Math.max(1, h * .02)); } }
   else if (o.k === 'bar') { const a = proj(o.x - 1, 0, o.z), b = proj(o.x + 1, .85, o.z); if (!a || !b) return; const x0 = a[0], y0 = b[1], w = b[0] - a[0], h = a[1] - b[1];
     ctx.fillStyle = T.glass; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, h * .12); ctx.fill();
     ctx.save(); ctx.clip(); ctx.fillStyle = hexA(T.main, .9); for (let i = -1; i < 6; i++) { const xx = x0 + i * w / 5; ctx.beginPath(); ctx.moveTo(xx, y0 + h); ctx.lineTo(xx + w / 10, y0 + h); ctx.lineTo(xx + w / 10 + h * .7, y0); ctx.lineTo(xx + h * .7, y0); ctx.fill(); } ctx.restore();

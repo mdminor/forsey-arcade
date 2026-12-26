@@ -254,15 +254,15 @@ const hurried = () => S.mode === "play" && W.time > 0 && W.time <= CONFIG.hurryA
 // Names go in with an on-screen key grid that works by touch, mouse, arrows or gamepad; a keyboard can simply type.
 const BOARD = typeof LB === "undefined" ? null : LB, GAME = "super-snap-brothers";
 const KEYROWS = [[..."ABCDEFGHIJKLM"], [..."NOPQRSTUVWXYZ"], [..."0123456789", "SPACE", "DEL"], ["SKIP", "POST SCORE"]], SPAN = { SPACE: 2, SKIP: 4, "POST SCORE": 9 };
-const N = { name: "", r: 3, i: 1, col: 8, busy: false, hold: 0, view: "", keys: [] };
+const NAMEMAX = 20, N = { name: "", r: 3, i: 1, col: 8, busy: false, hold: 0, view: "", keys: [] };
 if (BOARD) KEYROWS.forEach((row, r) => { let c = 0; N.keys.push(row.map((k, i) => { const el = document.createElement("button"), w = SPAN[k] || 1; el.type = "button"; el.tabIndex = -1; el.textContent = k; el.style.gridColumn = "span " + w; if (k.length > 1) el.className = { SKIP: "skip", "POST SCORE": "send" }[k] || "word";
   el.addEventListener("click", () => { if (S.mode === "post" && S.t > .4) { idle = 0; aim(r, i); tapKey(k); } }); $("lbKeys").append(el); c += w; return { el, k, from: c - w, to: c }; })); });
-const showName = () => { $("lbName").textContent = N.name; if (N.name.length < 12) { const i = document.createElement("i"); i.textContent = "_"; $("lbName").append(i); } };
+const showName = () => { $("lbName").textContent = N.name; if (N.name.length < NAMEMAX) { const i = document.createElement("i"); i.textContent = "_"; $("lbName").append(i); } };
 function aim(r, i) { N.keys[N.r][N.i].el.classList.remove("at"); N.r = r; N.i = i; const k = N.keys[r][i]; N.col = (k.from + k.to) / 2; k.el.classList.add("at"); }
-function type(ch) { if (N.busy || N.name.length >= 12 || (ch === " " && (!N.name || N.name.endsWith(" ")))) return; N.name += /[a-z]$/i.test(N.name) ? ch.toLowerCase() : ch.toUpperCase(); $("lbMsg").textContent = ""; Snd.play("coin"); showName(); }
+function type(ch) { if (N.busy || N.name.length >= NAMEMAX || (ch === " " && (!N.name || N.name.endsWith(" ")))) return; N.name += /[a-z]$/i.test(N.name) ? ch.toLowerCase() : ch.toUpperCase(); $("lbMsg").textContent = ""; Snd.play("coin"); showName(); }
 function rub() { if (N.busy) return; N.name = N.name.slice(0, -1); showName(); }
 const tapKey = k => k === "DEL" ? rub() : k === "SPACE" ? type(" ") : k === "SKIP" ? N.busy || openBoard("") : k === "POST SCORE" ? sendScore() : type(k);
-function askName() { try { N.name = (localStorage.getItem("arcade.name") || "").slice(0, 12); } catch {} N.busy = false; $("lbScore").textContent = "FINAL SCORE " + S.score.toLocaleString(); $("lbMsg").textContent = "Enter your name for the top 25"; showName(); N.name ? aim(3, 1) : aim(0, 0); go("post"); }
+function askName() { try { N.name = (localStorage.getItem("arcade.name") || "").slice(0, NAMEMAX); } catch {} N.busy = false; $("lbScore").textContent = "FINAL SCORE " + S.score.toLocaleString(); $("lbMsg").textContent = "Enter your name for the top 25"; showName(); N.name ? aim(3, 1) : aim(0, 0); go("post"); }
 async function sendScore() {
   if (N.busy) return; const c = BOARD.check(N.name); if (c.err) { $("lbMsg").textContent = c.err; return; }
   N.busy = true; $("lbMsg").textContent = "Posting..."; try { localStorage.setItem("arcade.name", c.name); } catch {} const score = S.score, t0 = N.run = {};
@@ -290,7 +290,7 @@ $("lbOpen").addEventListener("click", e => { e.currentTarget.blur(); cv.focus({ 
 function boardView() { // shows the right half of the panel, and the button on the title screen
   if (!BOARD) return; const view = S.mode + dev; if (view === N.view) return; const fresh = !N.view.startsWith(S.mode); N.view = view; const v = S.mode === "post" || S.mode === "board" ? S.mode : ""; v ? $("lb").dataset.view = v : delete $("lb").dataset.view;
   $("lbNext").textContent = dev === "touch" ? "Tap to go on" : "Press any button to go on"; $("lbOpen").classList.toggle("on", S.mode === "title");
-  if (fresh && S.mode === "title") { $("lbOpen").textContent = "Top 25"; BOARD.top(GAME, 1).then(r => { if (r[0]) $("lbOpen").textContent = `Top 25 | #1 ${r[0].name} ${Number(r[0].score).toLocaleString()}`; }).catch(() => {}); }
+  if (fresh && S.mode === "title") { $("lbOpen").textContent = "Top 25"; BOARD.top(GAME, 1).then(r => { if (r[0]) $("lbOpen").textContent = `Top 25\n#1 ${r[0].name} ${Number(r[0].score).toLocaleString()}`; }).catch(() => {}); }
 }
 
 // ---------------------------------------------------------------- one step

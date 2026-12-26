@@ -34,7 +34,7 @@ const LB = (() => {
   }
   async function submit(game, name, score, level) {
     const r = await fetch(`${URL_}/scores`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ game, name, score: Math.round(score), level }) });
-    if (!r.ok) throw new Error('post ' + r.status);
+    if (!r.ok) { let body = ''; try { body = await r.text(); } catch (e) {} const err = new Error('post ' + r.status); err.status = r.status; err.body = body; throw err; }
   }
 
   // ---- UI (styles are injected so every page gets the same board) ----
@@ -117,7 +117,13 @@ const LB = (() => {
         const rank = above + 1;
         st.textContent = rank <= 25 ? `You’re #${rank} of ${fmt(total)} on the board!` : `You’re #${fmt(rank)} of ${fmt(total)}. Top 25 needs more!`;
         o.onPosted && o.onPosted(rank);
-      } catch (e) { btn.disabled = inp.disabled = false; st.textContent = 'Couldn’t reach the leaderboard. Try again in a moment.'; }
+      } catch (e) {
+        btn.disabled = inp.disabled = false; const b = (e && e.body) || '';
+        st.textContent = /scores_name_check/.test(b) ? 'The leaderboard turned down that name. It may be too long for the board right now; try 12 characters or fewer.'
+          : /plausible_score/.test(b) ? 'The leaderboard turned down that score: it’s above the limit the board allows.'
+          : e && e.status ? `The leaderboard said no (error ${e.status}). Try again in a moment.`
+          : 'Couldn’t reach the leaderboard. Check your connection and try again.';
+      }
     };
     btn.addEventListener('click', go); inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
     el.querySelector('.see').addEventListener('click', () => openBoard(o.game, { accent: o.accent, me: inp.value }));

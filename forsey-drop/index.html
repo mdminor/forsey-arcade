@@ -46,6 +46,7 @@ p{font-size:21px;line-height:1.35;font-weight:500;margin-top:14px}
 .how{font-size:17px;margin-top:14px;opacity:.8}
 .hero{width:120px;height:120px;object-fit:contain;display:block;margin:4px auto 0;animation:bob 1.6s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-10px) rotate(-4deg)}}
+a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
 .lbTop{font-size:17px;margin-top:12px;min-height:22px}
 .new{display:inline-block;background:var(--pink);color:#fff;border:3px solid var(--navy);border-radius:12px;font-weight:700;font-size:16px;padding:3px 10px;margin-top:12px;letter-spacing:1px}
 </style>
@@ -64,6 +65,7 @@ p{font-size:21px;line-height:1.35;font-weight:500;margin-top:14px}
     <button class="btn" id="bPlay">PLAY</button>
     <button class="btn alt" id="bTop">🏆 Top 25 leaderboard</button>
     <p class="lbTop" id="lbTop"></p>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 
   <div class="ov" id="ovLevel"><div class="card">
@@ -90,6 +92,7 @@ p{font-size:21px;line-height:1.35;font-weight:500;margin-top:14px}
     <div id="lbOver"></div>
     <button class="btn" id="bRetry">TRY AGAIN</button>
     <button class="btn alt" id="bMenu">Main menu</button>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 
   <div class="ov" id="ovPause"><div class="card">
@@ -97,6 +100,7 @@ p{font-size:21px;line-height:1.35;font-weight:500;margin-top:14px}
     <button class="btn" id="bResume">RESUME</button>
     <button class="btn alt" id="bRestart">Restart level</button>
     <button class="btn alt" id="bMenu2">Main menu</button>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 
   <div class="ov" id="ovWin"><div class="card">
@@ -108,6 +112,7 @@ p{font-size:21px;line-height:1.35;font-weight:500;margin-top:14px}
     <div id="lbWin"></div>
     <button class="btn" id="bEndless">BONUS: ENDLESS JAR</button>
     <button class="btn alt" id="bAgain">Play again from Level 1</button>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 </div>
 
@@ -735,6 +740,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 document.fonts?.load('40px Lilita').finally?.(() => {});
+if (!/\/(forsey-drop|forsey-boost|boardroom-blast)\/(index\.html)?$/.test(location.pathname)) document.querySelectorAll('.arcade').forEach(e => e.remove());
 titleScreen(); requestAnimationFrame(frame);
 // test hook
 window.__FD = { G, CORE, A };

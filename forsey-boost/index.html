@@ -44,6 +44,7 @@ p{font-size:19px;line-height:1.4;font-weight:600;margin-top:14px;color:#DCE8FF}
 .ctl b{color:var(--accent);font-size:22px;margin-right:6px}
 .hero{width:110px;display:block;margin:8px auto 0;filter:drop-shadow(0 0 24px rgba(255,210,63,.6));animation:bob 1.6s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-10px) rotate(-3deg)}}
+a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
 .lbTop{font-size:17px;margin-top:12px;min-height:22px}
 .new{display:inline-block;background:var(--main);color:#fff;border-radius:10px;font-weight:800;font-size:14px;padding:4px 12px;margin-top:14px;letter-spacing:1px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -65,6 +66,7 @@ p{font-size:19px;line-height:1.4;font-weight:600;margin-top:14px;color:#DCE8FF}
     <button class="btn" id="bPlay">RUN!</button>
     <button class="btn alt" id="bTop">🏆 Top 25 leaderboard</button>
     <p class="lbTop" id="lbTop"></p>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 
   <div class="ov" id="ovLevel"><div class="card">
@@ -92,6 +94,7 @@ p{font-size:19px;line-height:1.4;font-weight:600;margin-top:14px;color:#DCE8FF}
     <div id="lbOver"></div>
     <button class="btn" id="bRetry">TRY AGAIN</button>
     <button class="btn alt" id="bMenu">Main menu</button>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 
   <div class="ov" id="ovPause"><div class="card">
@@ -99,6 +102,7 @@ p{font-size:19px;line-height:1.4;font-weight:600;margin-top:14px;color:#DCE8FF}
     <button class="btn" id="bResume">RESUME</button>
     <button class="btn alt" id="bRestart">Restart level</button>
     <button class="btn alt" id="bMenu2">Main menu</button>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 
   <div class="ov" id="ovWin"><div class="card">
@@ -110,6 +114,7 @@ p{font-size:19px;line-height:1.4;font-weight:600;margin-top:14px;color:#DCE8FF}
     <div id="lbWin"></div>
     <button class="btn" id="bEndless">RUN OVERDRIVE AGAIN</button>
     <button class="btn alt" id="bAgain">Play again from Level 1</button>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 </div>
 
@@ -145,9 +150,9 @@ const CORE = (() => {
     // coins for a rocket flight: a random string of short patterns, so it's different every time
     // coins for a rocket flight: each flight picks one smooth pattern (so it's different every time but still catchable);
     // lane changes are always to the next lane over, with a gap before each change
-    function flightCoins(z0, span) {
+    function flightCoins(z0, span, start) {
       const step = Math.max(2.6, span / 30), pat = pick(['snake', 'stairs', 'lanes', 'wave']), dir0 = rnd() < .5 ? -1 : 1;
-      let z = z0, lane = pat === 'stairs' ? -dir0 : pick(lanes), dir = dir0, i = 0;
+      let z = z0, lane = start, dir = start === 1 ? -1 : start === -1 ? 1 : dir0, i = 0; // first coins line up with where the rocket was
       const seg = pat === 'lanes' ? 8 : pat === 'wave' ? 7 : 5;
       while (z < z0 + span) {
         add('coin', z, lane, { y: FLYH + .9 + (pat === 'wave' ? .35 * Math.sin(i * .9) : 0) });
@@ -236,7 +241,7 @@ const CORE = (() => {
         const dx = Math.abs(o.x - w.x);
         if (o.k === 'coin') { if (dx < 1.1 && Math.abs(ry + .9 - o.y) < 1.15) { o.done = true; w.coins++; w.streak = w.t - w.streakT < .45 ? w.streak + 1 : 1; w.streakT = w.t; ev({ k: 'coin', o, streak: w.streak }); } continue; }
         if (o.k === 'rocket') { if (dx < 1.3 && ry < 2.6) { o.done = true; w.fly = 5; w.flyY = w.y; w.air = false; w.slide = 0; ev({ k: 'boost' });
-            flightCoins(w.d + 14, w.v * 1.15 * 5 * .9); } continue; }
+            flightCoins(w.d + 14, w.v * 1.15 * 5 * .9, w.lane); } continue; }
         if (o.k === 'token') { if (o.z <= w.d && w.phase === 'run') { o.done = true; for (const q of w.objs) if (q.k === 'token') q.done = true; startLaunch(); } continue; }
         if (o.k === 'ring') { if (o.z <= w.d) { o.done = true; if (dx < 1.5) { w.rings++; ev({ k: 'ring', o }); } else ev({ k: 'miss', o }); if (o.last) { w.phase = 'done'; ev({ k: 'clear' }); } } continue; }
         if (o.hit || o.z > w.d + .3) continue;
@@ -967,6 +972,7 @@ function frame() {
   if (w && w.events.length) { const rp = proj(w.x, w.y, w.d); handleEvents(rp ? [rp[0], rp[1] + OY, rp[2]] : null); }
   requestAnimationFrame(frame);
 }
+if (!/\/(forsey-drop|forsey-boost|boardroom-blast)\/(index\.html)?$/.test(location.pathname)) document.querySelectorAll('.arcade').forEach(e => e.remove());
 titleScreen(); requestAnimationFrame(frame);
 window.__FB = { G, A, CORE };
 })();

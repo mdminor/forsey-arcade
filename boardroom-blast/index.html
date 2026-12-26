@@ -48,6 +48,7 @@ p{font-size:20px;line-height:1.35;font-weight:600;margin-top:14px}
 .tiles{display:flex;justify-content:center;gap:4px;margin:16px 0 4px}
 .tiles div{width:64px;font-size:13px;font-weight:600;line-height:1.1}
 .tiles img{width:60px;height:60px;display:block;margin:0 auto 4px}
+a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
 .lbTop{font-size:17px;margin-top:12px;min-height:22px}
 .new{display:inline-block;background:var(--pink);color:#fff;border-radius:12px;font-weight:900;font-size:15px;padding:5px 12px 3px;margin-top:14px;letter-spacing:1px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -66,6 +67,7 @@ p{font-size:20px;line-height:1.35;font-weight:600;margin-top:14px}
     <button class="btn" id="bPlay">PLAY</button>
     <button class="btn alt" id="bTop">🏆 Top 25 leaderboard</button>
     <p class="lbTop" id="lbTop"></p>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 
   <div class="ov" id="ovLevel"><div class="card">
@@ -92,6 +94,7 @@ p{font-size:20px;line-height:1.35;font-weight:600;margin-top:14px}
     <div id="lbOver"></div>
     <button class="btn" id="bRetry">TRY AGAIN</button>
     <button class="btn alt" id="bMenu">Main menu</button>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 
   <div class="ov" id="ovPause"><div class="card">
@@ -99,6 +102,7 @@ p{font-size:20px;line-height:1.35;font-weight:600;margin-top:14px}
     <button class="btn" id="bResume">RESUME</button>
     <button class="btn alt" id="bRestart">Restart level</button>
     <button class="btn alt" id="bMenu2">Main menu</button>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 
   <div class="ov" id="ovWin"><div class="card">
@@ -110,6 +114,7 @@ p{font-size:20px;line-height:1.35;font-weight:600;margin-top:14px}
     <div id="lbWin"></div>
     <button class="btn" id="bAgain">PLAY AGAIN</button>
     <button class="btn alt" id="bMenu3">Main menu</button>
+    <a class="btn alt arcade" href="../">Back to Forsey Arcade</a>
   </div></div>
 </div>
 
@@ -954,6 +959,7 @@ function frame() {
 function dtUsed() {}
 $('titleTiles').innerHTML = WHO.map((w, i) => `<div><img src="${tileArt(i).toDataURL()}" alt="">${w}</div>`).join('');
 Object.values(FIMG).forEach(i => i.addEventListener('load', () => { tileCv = {}; $('titleTiles').innerHTML = WHO.map((w, k) => `<div><img src="${tileArt(k).toDataURL()}" alt="">${w}</div>`).join(''); }));
+if (!/\/(forsey-drop|forsey-boost|boardroom-blast)\/(index\.html)?$/.test(location.pathname)) document.querySelectorAll('.arcade').forEach(e => e.remove());
 titleScreen(); requestAnimationFrame(frame);
 window.__BB = { G, CORE };
 })();

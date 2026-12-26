@@ -333,14 +333,14 @@ const LB = (() => {
   const H = { apikey: KEY };
   const TITLES = { 'forsey-drop': 'Forsey Drop', 'forsey-boost': 'Forsey Boost', 'boardroom-blast': 'Boardroom Blast', 'super-snap-brothers': 'Super Snap Brothers' };
 
-  // ---- name rules: up to 12 letters, numbers, spaces and . ' _ - ; a small filter for obvious bad words ----
+  // ---- name rules: up to 20 letters, numbers, spaces and . ' _ - ; a small filter for obvious bad words ----
   const SUB = ['fuck', 'shit', 'bitch', 'cunt', 'pussy', 'nigg', 'whore', 'slut', 'penis', 'vagin', 'porn', 'nazi', 'twat', 'wank', 'asshole', 'dildo', 'retard', 'faggot', 'bastard', 'boner'];
   const WORD = ['ass', 'cum', 'sex', 'tit', 'tits', 'fag', 'dick', 'cock', 'rape', 'anal', 'hoe', 'damn', 'piss', 'kkk', 'hitler'];
   const norm = s => s.toLowerCase().replace(/0/g, 'o').replace(/[1!|]/g, 'i').replace(/3/g, 'e').replace(/[4@]/g, 'a').replace(/[5$]/g, 's').replace(/7/g, 't');
   function check(raw) {
     const name = String(raw || '').replace(/\s+/g, ' ').trim();
     if (!name) return { err: 'Type a name first.' };
-    if (name.length > 12) return { err: 'Keep it to 12 characters.' };
+    if (name.length > 20) return { err: 'Keep it to 20 characters.' };
     if (!/^[A-Za-z0-9 .'_-]+$/.test(name)) return { err: 'Letters, numbers, spaces and . \' _ - only.' };
     const n = norm(name), squashed = n.replace(/[^a-z]/g, ''), words = n.split(/[^a-z]+/).filter(Boolean);
     if (SUB.some(w => squashed.includes(w)) || WORD.some(w => words.includes(w) || squashed === w)) return { err: 'Let’s keep it work-friendly. Try another name.' };
@@ -430,7 +430,7 @@ const LB = (() => {
   // the "post your score" box shown at the end of a run
   function mountPost(el, o) {
     if (!el) return; ensure(); el.className = 'lb-post'; el.style.setProperty('--lb-accent', o.accent || '#FFC83D');
-    el.innerHTML = '<div class="row"><input maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="send" placeholder="Your name" aria-label="Your name for the leaderboard"><button type="button">POST</button></div><div class="st"></div><button type="button" class="see">See the top 25</button>';
+    el.innerHTML = '<div class="row"><input maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="send" placeholder="Your name" aria-label="Your name for the leaderboard"><button type="button">POST</button></div><div class="st"></div><button type="button" class="see">See the top 25</button>';
     const inp = el.querySelector('input'), btn = el.querySelector('.row button'), st = el.querySelector('.st');
     inp.value = saved.get(); st.textContent = o.score > 0 ? `Post ${fmt(o.score)} to the leaderboard?` : 'Score some points to get on the board.';
     if (!(o.score > 0)) { inp.disabled = btn.disabled = true; }

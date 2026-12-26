@@ -740,7 +740,7 @@ function startStep(st) {
     const gb = st.breaks.filter(x => x.t === GOLD).length, cb = st.breaks.filter(x => x.t === CAB).length, mb = st.breaks.filter(x => x.t === MEET).length;
     for (const br of st.breaks) { const tl = tile(br.id); if (!tl) continue; tl.dying = 0;
       if (br.t === GOLD) { tl.gold = true; coinShower(tl.x, tl.y); } else { burst(tl.x, tl.y, br.t === CAB ? '#C8D1E3' : '#E0455C', 16); if (br.t === MEET) burst(tl.x, tl.y, '#F4F1FA', 8); } }
-    if (cb || mb) G.texts.push({ x: cellX(st.breaks[0].c), y: cellY(st.breaks[0].r) - 30, s: mb ? 'Meeting cancelled!' : 'Filed!', t: 0, c: '#fff' });
+    if (cb || mb) G.texts.push({ x: cellX(st.breaks[0].c), y: cellY(st.breaks[0].r) - 30, s: mb ? 'Meeting canceled!' : 'Filed!', t: 0, c: '#fff' });
     for (const [c, r] of st.tapes) { G.fx.push({ k: 'tape', x: cellX(c), y: cellY(r), t: 0, life: .5 }); G.view.tape[r][c] = false; G.view.tapeLeft--; }
     G.view.score += st.pts + st.tapes.length * 100 + gb * MEGA + cb * 200 + mb * 100; G.view.boardPts += st.pts + cb * 200 + mb * 100; G.view.golds -= gb;
     const n = st.popped.length;

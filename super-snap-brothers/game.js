@@ -83,18 +83,31 @@ let W = null, p = null; // the current level and the player
 
 const FORM = { normal: { w: 44, h: 106 }, muscle: { w: 66, h: 128 }, launcher: { w: 66, h: 128 }, dragon: { w: 95, h: 115 } };
 function newPlayer(form, x, y) { const f = FORM[form]; return { form, w: f.w, h: f.h, x: x - f.w / 2, y: y - f.h, vx: 0, vy: 0, dir: 1, ground: false, coyote: 0, buf: 0, hp: CONFIG.hearts[form], safe: 0, run: 0, atk: 0, cool: 0, flame: 0, fuel: 1, stun: 0, lastX: x }; }
+const FOOT = { turret: 26, hopper: 32, mortar: 28, roller: 26 }; // how far above the ground a robot's middle is
 function startLevel(i, cpX) {
   const L = LEVELS[i]; S.lv = i;
   W = { L, cam: 0, time: CONFIG.levelTime, cp: cpX || 0, shots: [], bolts: [], coins: [], t: 0,
-    got: 0, beat: new Set(), foes: L.foes.map(([k, x, y], id) => ({ id, k, x, y: y || G - (k === "turret" ? 26 : k === "hopper" ? 32 : 24), y0: y, x0: x, dir: -1, hp: k === "turret" ? 3 : 1, t: rnd(2), vy: 0, alive: true })).filter(f => f.x > (cpX || 0) + 150 || !cpX),
+    got: 0, beat: new Set(), foes: L.foes.map(([k, x, y], id) => ({ id, k, x, y: y || G - (FOOT[k] || 24), y0: y, x0: x, dir: -1, hp: k === "turret" ? 3 : k === "mortar" ? 2 : 1, t: rnd(2), vy: 0, alive: true })).filter(f => f.x > (cpX || 0) + 150 || !cpX),
     walls: L.walls.map(([x, hp]) => ({ x, hp, full: hp, hit: 0 })).filter(w => w.x > (cpX || 0)),
-    movers: L.movers.map(([x, y, w, d, T]) => ({ x, y, w, x0: x, d, T, dx: 0 })), hearts: L.hearts.map(([x, y]) => ({ x, y })) };
-  // coins: an arc over each gap and a row over each platform
-  L.plats.forEach(([x, y, w]) => { for (let c = 30; c < w; c += 45) W.coins.push({ x: x + c, y: y - 34 }); });
-  L.ground.slice(0, -1).forEach((g, k) => { const a = g[1], b = L.ground[k + 1][0]; if (b - a < 300) for (let c = 0; c < 4; c++) W.coins.push({ x: a + (b - a) * (c + .5) / 4, y: G - 120 - sin((c + .5) / 4 * PI) * 50 }); });
-  for (let x = 400; x < L.len - 500; x += 760) for (let c = 0; c < 3; c++) W.coins.push({ x: x + c * 45, y: G - 40 });
+    movers: L.movers.map(([x, y, w, d, T, dy = 0]) => ({ x, y, w, x0: x, y0: y, d, T, down: dy, dx: 0, dy: 0 })), crumble: L.crumble.map(([x, y, w]) => ({ x, y, w, y0: y, t: 0, vy: 0 })), hearts: L.hearts.map(([x, y]) => ({ x, y })) };
+  W.coins = placeCoins(L);
   if (cpX) W.coins = W.coins.filter(c => c.x > cpX);
   p = newPlayer(L.form, cpX || 120, G); if (L.dragon && cpX >= L.dragon) mount(); p.safe = cpX ? 1.5 : 0; W.cam = clamp(p.x - 400, 0, L.len - SW); S.parts = [];
+}
+// Coins: an arc over each gap that can be jumped, a row over each platform, and rows along the way. Every one can be had without losing a heart:
+// a row slides along until it is over firm ground and clear of whatever hurts, and in the flight it sits in the open.
+function placeCoins(L) {
+  const out = [], put = (x, y) => out.push({ x, y }), air = L.dragon ? L.dragon + 700 : 1e9, near = (list, x, gap) => list.some(([a, w = 0]) => x > a - gap && x < a + w + gap);
+  for (const [x, y, w] of L.plats) for (let c = 30; c < w; c += 45) put(x + c, y - 34);
+  for (const [x, y, w] of L.crumble) for (const c of [w / 2 - 24, w / 2 + 24]) put(x + c, y - 50);
+  L.ground.slice(0, -1).forEach((g, k) => { const a = g[1], b = L.ground[k + 1][0]; if (b - a < 300) for (let c = 0; c < 4; c++) put(a + (b - a) * (c + .5) / 4, G - 120 - sin((c + .5) / 4 * PI) * 50); });
+  const firm = x => L.ground.some(([a, b]) => x > a + 70 && x < b - 70) && !near(L.spikes, x, 90) && !near(L.vents.map(v => [v[0]]), x, 90) && !near(L.walls.map(w => [w[0], 60]), x, 70) && !near(L.presses.map(v => [v[0], PRESS]), x, 60) && !(L.dragon && x > L.dragon - 120);
+  const open = (x, y) => !L.foes.some(([k, fx, fy = G - 26]) => abs(fx - x) < 150 && abs(fy - y) < 130) && !L.pipes.some(([a, mid, h]) => x > a - 150 && x < a + 210 && abs(y - mid) > h / 2 - 90);
+  const end = L.dragon ? L.len - 500 : L.len - SW - 100, HIGH = [570, 420, 260, 340, 500, 200]; let n = 0;
+  for (let x = 400; x < end; x += x > air ? 520 : 760) for (let s = 0; s < 32; s++) { const x0 = x + (s % 2 ? -1 : 1) * ((s + 1) >> 1) * 20, row = [0, 45, 90].map(c => x0 + c);
+    if (x > air) { const y = HIGH.find((_, i) => row.every(q => open(q, HIGH[(i + n) % 6]))), j = HIGH.indexOf(y); if (j < 0) continue; row.forEach(q => put(q, HIGH[(j + n) % 6])); n++; break; }
+    if (x0 > end - 90 || !row.every(firm)) continue; row.forEach(q => put(q, G - 40)); break; }
+  return out;
 }
 function mount() { const c = p.x; p = newPlayer("dragon", c + 60, 460); W.fly = true; }
 // entry: how the dragon came through the gate, so the fight begins exactly where the flight ended. Without it (a retry) the dragon starts at the left.
@@ -106,15 +119,15 @@ function startBoss(time, entry) {
 }
 const go = (m) => { S.mode = m; S.t = 0; S.paused = false; };
 function startCard(i, cp) { S.from = { score: S.score, coins: S.coins, robots: S.robots }; startLevel(i, cp); go("card"); Snd.music(LEVELS[i].song); }
-function newGame() { S.score = S.coins = S.robots = S.secs = 0; S.continues = S.played = 0; S.timeUp = false; startLevel(0); go("story"); Snd.music("hall"); }
+function newGame() { S.score = S.coins = S.robots = S.hearts = S.secs = 0; S.continues = S.played = 0; S.timeUp = false; startLevel(0); go("story"); Snd.music("hall"); }
 
 // ---------------------------------------------------------------- effects
 function spark(x, y, n, cols, sp = 260, o = {}) { for (let i = 0; i < n; i++) { const a = rnd(PI * 2), v = rnd(.2, 1) * sp; S.parts.push({ x, y, vx: cos(a) * v, vy: sin(a) * v - (o.up || 0), life: rnd(.3, .8) * (o.life || 1), t: 0, c: cols[floor(rnd(cols.length))], s: floor(rnd(2, o.size || 5)) * 2, g: o.g ?? 500 }); } }
 const FIRE = ["#fff3b0", "#ffd84a", "#ff9b2f", "#ff5a1f", "#c0341d"], STEAM = ["#ffffffaa", "#dfe6eaaa", "#aeb8beaa"], STEEL = ["#8f9aa3", "#c9d2d6", "#4d565e", "#ff9b2f"];
 const boom = (x, y, big = 1) => { spark(x, y, floor(26 * big), FIRE, 330 * big, { size: 7 }); spark(x, y, floor(10 * big), STEAM, 120, { g: -60, life: 1.6, size: 9 }); S.shake = max(S.shake, 6 * big); Snd.play("boom"); };
 const say = (x, y, txt) => S.parts.push({ x, y, vx: 0, vy: -70, life: .8, t: 0, txt, g: 0 });
-// Points for winning a level: the boss, and the seconds left on the clock.
-const winBonus = () => { S.score += CONFIG.bossPoints; S.left = Math.ceil(W.time); S.secs += S.left; S.score += S.left * CONFIG.secondPoints; }; // the same number the clock shows
+// Points for winning a level: the boss, the hearts still full, and the seconds left on the clock.
+const winBonus = () => { S.kept = max(0, p.hp); S.hearts += S.kept; S.score += CONFIG.bossPoints + S.kept * CONFIG.heartPoints; S.left = Math.ceil(W.time); S.secs += S.left; S.score += S.left * CONFIG.secondPoints; }; // the same number the clock shows
 
 // ---------------------------------------------------------------- player damage
 function hurt(dx = 0) {
@@ -134,7 +147,7 @@ function updatePlayer(dt) {
   p.safe -= dt; p.cool -= dt; p.stun -= dt; p.atk -= dt; if (P.jump || P.up) p.buf = .13; else p.buf -= dt;
   const want = p.stun > 0 ? 0 : (K.right ? 1 : 0) - (K.left ? 1 : 0); if (want) p.dir = want;
   if (p.stun <= 0) p.vx += clamp(want * CONFIG.speed - p.vx, -2600 * dt, 2600 * dt);
-  if (p.ride) p.x += p.ride.dx; moveX(p, p.vx * dt); p.x = clamp(p.x, 0, W.L.len - p.w);
+  if (p.ride) { p.x += p.ride.dx; p.y += p.ride.dy; } if (p.ground && !p.ride) for (const [a, b, v] of W.L.belts) if (p.x + p.w / 2 > a && p.x + p.w / 2 < b && abs(p.y + p.h - G) < 2) moveX(p, v * dt); moveX(p, p.vx * dt); p.x = clamp(p.x, 0, W.L.len - p.w);
   if (p.buf > 0 && p.coyote > 0) { p.vy = -CONFIG.jump; p.buf = p.coyote = 0; p.ground = false; p.ride = null; Snd.play("jump"); }
   if (!(K.jump || K.up) && p.vy < -260 && p.stun <= 0) p.vy = -260;
   p.vy = min(p.vy + CONFIG.gravity * dt, 950); const was = p.y + p.h; p.y += p.vy * dt; p.ground = false; p.ride = null;
@@ -142,10 +155,11 @@ function updatePlayer(dt) {
   for (const [x, y, w, h] of solids()) if (hit(p.x, p.y, p.w, p.h, x, y, w, h) && y === G && was <= y + 14) on(y);
   for (const [x, y, w] of W.L.plats) if (p.vy >= 0 && was <= y + 3 && foot >= y && p.x + p.w - 8 > x && p.x + 8 < x + w) on(y);
   for (const m of W.movers) if (p.vy >= 0 && was <= m.y + 3 && foot >= m.y && p.x + p.w - 8 > m.x && p.x + 8 < m.x + m.w) on(m.y, m);
+  for (const m of W.crumble) if (!m.gone && p.vy >= 0 && was <= m.y + 3 && foot >= m.y && p.x + p.w - 8 > m.x && p.x + 8 < m.x + m.w) { on(m.y); if (!m.t) { m.t = .01; Snd.play("warn"); } }
   p.coyote = p.ground ? .1 : p.coyote - dt; p.run = p.ground && abs(p.vx) > 20 ? p.run + abs(p.vx) * dt : p.ground ? 0 : p.run;
   if (p.y > SH + 60) { // fell in a gap: lose a heart and go back to the last firm ground
     p.safe = 0; const x = p.safeX || 120; hurt(); if (S.mode !== "play") return; p.x = x; p.y = G - p.h - 60; p.vx = p.vy = 0; p.safe = 1.8; p.stun = .25; }
-  if (p.ground && !p.ride) for (const [a, b] of W.L.ground) if (p.x > a + 60 && p.x + p.w < b - 60 && abs(p.y + p.h - G) < 2 && !W.walls.some(w => w.hp > 0 && abs(w.x - p.x) < 90)) p.safeX = p.x;
+  if (p.ground && !p.ride) for (const [a, b] of W.L.ground) if (p.x > a + 60 && p.x + p.w < b - 60 && abs(p.y + p.h - G) < 2 && !W.walls.some(w => w.hp > 0 && abs(w.x - p.x) < 90) && !near1(W.L.spikes, p.x + p.w / 2, 110) && !W.L.presses.some(([x]) => p.x + p.w > x - 20 && p.x < x + PRESS + 20)) p.safeX = p.x;
   // attack
   if (p.form === "normal" && P.atk && p.cool <= 0) { p.atk = .2; p.cool = .3; Snd.play("punch"); strike([p.dir > 0 ? p.x + p.w - 10 : p.x - 62, p.y + 10, 72, 92], 1); }
   if (p.form === "muscle" && P.atk && p.cool <= 0) { p.atk = .24; p.cool = .32; Snd.play("punch"); const r = [p.dir > 0 ? p.x + p.w - 14 : p.x - 76, p.y + 6, 90, 116]; strike(r, 1); }
@@ -155,24 +169,39 @@ function hitWall(w, n) { w.hp -= n; w.hit = .15; S.shake = 5; Snd.play("clang");
 // Robots come back after a retry, so each one pays only once per try at a level. A robot that is crashed into (crash) pays nothing.
 function killFoe(f, crash) { f.alive = false; boom(f.x, f.y, .7); spark(f.x, f.y, 12, STEEL, 300); if (crash || W.beat.has(f.id)) return; W.beat.add(f.id); S.robots++; S.score += CONFIG.robotPoints; say(f.x, f.y - 30, "+" + CONFIG.robotPoints); }
 function strike([x, y, w, h], n) { for (const f of W.foes) if (f.alive && hit(x, y, w, h, f.x - 28, f.y - 32, 56, 64)) { f.hp -= f.k === "turret" ? 2 : n; f.hp <= 0 ? killFoe(f) : Snd.play("clang"); } for (const b of W.walls) if (b.hp > 0 && hit(x, y, w, h, b.x, 0, 60, G)) hitWall(b, n); for (const b of W.bolts) if (hit(x, y, w, h, b.x - 10, b.y - 10, 20, 20)) b.dead = true; if (W.mb) hitMini(x, y, w, h, n); }
+// The press hangs still, trembles, slams down, stays a moment and is drawn up again. Gives the height of its lower edge.
+const PRESS = 110, HANG = 300, pressY = o => { const t = (W.t + o) % 3; return t < 1.75 ? HANG : t < 1.87 ? HANG + (G - HANG) * (t - 1.75) / .12 : t < 2.3 ? G : G - (G - HANG) * (t - 2.3) / .7; }, pressSoon = o => { const t = (W.t + o) % 3; return t > 1.2 && t < 1.75; };
+// Things that hurt in the way: spikes, presses and, in the flight, pipes.
+const near1 = (list, x, gap) => list.some(([a, w]) => x > a - gap && x < a + w + gap);
+function traps(dt, pc) {
+  for (const m of W.crumble) if (m.t) { m.t += dt; if (m.t > .8 && !m.gone) { m.gone = true; m.vy = 0; Snd.play("clang"); } if (m.gone) { m.vy += 1600 * dt; m.y += m.vy * dt; } if (m.t > 2.8) { m.t = m.vy = 0; m.gone = false; m.y = m.y0; } }
+  for (const [x, w] of W.L.spikes) if (!W.fly && p.y + p.h > G - 18 && p.x + p.w - 14 > x && p.x + 14 < x + w) hurt(sign(pc - x - w / 2) || -1);
+  for (const [x, o] of W.L.presses) { const y = pressY(o); if (y > G - 4 && !W.slam?.[x]) { (W.slam ||= {})[x] = true; if (abs(x - pc) < 700) { Snd.play("boom"); S.shake = max(S.shake, 5); } spark(x + PRESS / 2, G - 4, 10, STEAM, 200, { g: -30 }); } else if (y < G - 60 && W.slam) W.slam[x] = false; if (!W.fly && y > HANG + 4 && hit(p.x + 6, p.y + 4, p.w - 12, p.h - 4, x, 36, PRESS, y - 36)) hurt(sign(pc - x - PRESS / 2) || -1); }
+  if (W.fly) for (const [x, mid, h] of W.L.pipes) if (p.x + p.w - 8 > x && p.x + 8 < x + 60 && (p.y + 10 < mid - h / 2 || p.y + p.h - 10 > mid + h / 2)) hurt();
+}
 const steamOn = v => (W.t + v) % 3 < 1.25, steamSoon = v => (W.t + v) % 3 > 2.4;
 function updateLevel(dt) {
-  for (const m of W.movers) { const x = m.x0 + m.d * (.5 - .5 * cos(W.t / m.T * PI * 2)); m.dx = x - m.x; m.x = x; }
+  for (const m of W.movers) { const x = m.x0 + m.d * (.5 - .5 * cos(W.t / m.T * PI * 2)); m.dx = x - m.x; m.x = x; const y = m.y0 + m.down * (.5 - .5 * cos(W.t / m.T * PI * 2)); m.dy = y - m.y; m.y = y; }
   if (W.fly) { // the view runs on through the gate and slows to a stop with Credlox's room filling the screen
     const end = W.L.len, v = min(300, 50 + (end - W.cam) * 1.6), dx = min(v * dt, end - W.cam); W.cam += dx; p.x += dx; flyMove(dt, W.cam); flame(dt); if (end - W.cam < 110 && !W.shut) { W.shut = .01; Snd.play("clang"); } if (W.shut) W.shut = min(1, W.shut + dt * 5);
     if (W.cam >= end) { startBoss(W.time, end); S.shake = 6; return; } }
   else { updatePlayer(dt); if (S.mode !== "play") return; if (W.L.boss && !W.lock && p.x > W.L.len - SW + 120) { W.lock = true; W.mb = newMini(W.L.boss); W.bolts = []; W.foes = []; W.cp = W.L.len - SW + 180; Snd.music(null); }
     const top = W.L.dragon ? W.L.dragon + 500 : W.L.len; W.cam += (clamp(W.lock ? W.L.len - SW : p.x + p.w / 2 - 500 + p.dir * 40, 0, top - SW) - W.cam) * min(1, dt * (W.lock ? 4 : 7)); }
-  const pc = p.x + p.w / 2; if (W.mb) { updateMini(dt); if (S.mode !== "play") return; }
+  const pc = p.x + p.w / 2; if (W.mb) { updateMini(dt); if (S.mode !== "play") return; } traps(dt, pc); if (S.mode !== "play") return;
   for (const f of W.foes) { if (!f.alive) continue; f.t += dt; if (abs(f.x - pc) > 1100) continue; if (W.fly && guard() && f.x > pc && f.x < pc + 290 && abs(f.y - mouth()[1] + 60) < 170) { killFoe(f); continue; }
     if (f.k === "bug") { const nx = f.x + f.dir * 75 * dt; if (!W.L.ground.some(([a, b]) => nx > a + 34 && nx < b - 34) || abs(nx - f.x0) > 150 || W.walls.some(w => w.hp > 0 && nx + 34 > w.x && nx - 34 < w.x + 60)) f.dir *= -1; else f.x = nx; }
     if (f.k === "hopper") { f.vy += 1500 * dt; f.y += f.vy * dt; if (f.y >= G - 32) { f.y = G - 32; if (f.vy > 0) f.wait = .7; f.vy = 0; f.wait -= dt; if (f.wait <= 0) f.vy = -640; } }
+    // The roller waits, spins up when the player is near, then races at them. The mortar lobs shells at where the player stands. The chaser flies at the dragon.
+    if (f.k === "roller") { f.st ||= "wait"; f.load = 0; f.sp = (f.sp || 0) - dt; if (f.st === "wait" && f.sp <= 0 && abs(pc - f.x) < 640 && abs(pc - f.x) > 40) { f.st = "spin"; f.sp = .6; f.dir = pc < f.x ? -1 : 1; Snd.play("warn"); } else if (f.st === "spin" && f.sp <= 0) { f.st = "roll"; f.sp = 1.9; }
+      if (f.st === "roll") { const nx = f.x + f.dir * 340 * dt, blocked = !W.L.ground.some(([a, b]) => nx > a + 30 && nx < b - 30) || W.walls.some(w => w.hp > 0 && nx + 30 > w.x && nx - 30 < w.x + 60) || near1(W.L.spikes, nx, 34); if (blocked || f.sp <= 0) { f.st = "wait"; f.sp = 1; } else { f.x = nx; f.roll = (f.roll || 0) + f.dir * 340 * dt / 26; if (rnd() < .3) S.parts.push({ x: f.x - f.dir * 20, y: G - 6, vx: -f.dir * 60, vy: -60, life: .3, t: 0, c: "#ffd84a", s: 4, g: 200 }); } } }
+    if (f.k === "mortar") { f.dir = pc < f.x ? -1 : 1; if (abs(pc - f.x) < 660) { f.load = (f.load ?? 1) + dt; if (f.load > 3) { f.load = 0; W.bolts.push({ x: f.x, y: f.y - 30, vx: clamp((pc - f.x) / 1.2, -430, 430), vy: -620, g: 1100, t: 0, shell: true }); Snd.play("shoot"); } } }
+    if (f.k === "chaser" && W.fly && f.x - pc < 950) { f.dir = -1; f.x -= 150 * dt; f.y += clamp(p.y + p.h / 2 - f.y, -105 * dt, 105 * dt); }
     if (f.k === "mine") f.y = f.y0 + sin(f.t * 1.6) * 34;
     if (f.k === "drone") { f.x = f.x0 + sin(f.t * 1.1) * 110; f.y = f.y0 + sin(f.t * 2.3) * 26; f.dir = pc < f.x ? -1 : 1; if (S.lv > 0 && abs(pc - f.x) < 330) { f.load = (f.load || 0) + dt; if (f.load > 2.3) { f.load = 0; W.bolts.push({ x: f.x, y: f.y + 24, vx: 0, vy: 290, t: 0 }); Snd.play("warn"); } } }
     if (f.k === "turret") { f.dir = pc < f.x ? -1 : 1; if (abs(pc - f.x) < 720) { f.load = (f.load ?? 1) + dt; if (f.load > 2.4) { f.load = 0; W.bolts.push({ x: f.x + f.dir * 34, y: f.y - 12, vx: f.dir * 300, vy: 0, t: 0 }); Snd.play("warn"); } } }
-    if (hit(p.x, p.y, p.w, p.h, f.x - 24, f.y - 20, 48, 42)) { if (p.vy > 60 && p.y + p.h < f.y + 16 && f.k !== "turret" && !W.fly) { killFoe(f); Snd.play("stomp"); p.vy = K.jump || K.up ? -700 : -430; p.coyote = 0; } else { hurt(sign(pc - f.x) || 1); if (W.fly) killFoe(f, true); } if (S.mode !== "play") return; } }
+    if (hit(p.x, p.y, p.w, p.h, f.x - 24, f.y - 20, 48, 42)) { if (p.vy > 60 && p.y + p.h < f.y + 16 && f.k !== "turret" && f.k !== "mortar" && !W.fly) { killFoe(f); Snd.play("stomp"); p.vy = K.jump || K.up ? -700 : -430; p.coyote = 0; } else { hurt(sign(pc - f.x) || 1); if (W.fly) killFoe(f, true); } if (S.mode !== "play") return; } }
   for (const s of W.shots) { s.t += dt; s.x += s.vx * dt; if (!W.fly) s.vy += 160 * dt; s.y += s.vy * dt; if (s.t > .9 || s.y > G) { s.dead = true; continue; } if (rnd() < .5) S.parts.push({ x: s.x, y: s.y, vx: 0, vy: -20, life: .3, t: 0, c: "#cfd6d9", s: 6, g: 0 }); for (const f of W.foes) if (!s.dead && f.alive && abs(f.x - s.x) < 36 && abs(f.y - s.y) < 56) { s.dead = true; f.hp--; f.hp <= 0 ? killFoe(f) : boom(s.x, s.y, .5); } for (const w of W.walls) if (!s.dead && w.hp > 0 && s.x > w.x - 6 && s.x < w.x + 60) { s.dead = true; boom(s.x, s.y, .6); hitWall(w, 1); } }
-  for (const b of W.bolts) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.t > 4 || b.y > G) { b.dead = true; spark(b.x, b.y, 5, FIRE, 120); } else if (W.walls.some(w => w.hp > 0 && b.x > w.x && b.x < w.x + 60)) b.dead = true; else if (hit(p.x + 6, p.y + 8, p.w - 12, p.h - 12, b.x - 8, b.y - 8, 16, 16)) { b.dead = true; hurt(sign(b.vx)); if (S.mode !== "play") return; } }
+  for (const b of W.bolts) { b.t += dt; if (b.g) b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.t > 4 || b.y > G) { b.dead = true; spark(b.x, b.y, 5, FIRE, 120); } else if (W.walls.some(w => w.hp > 0 && b.x > w.x && b.x < w.x + 60)) b.dead = true; else if (hit(p.x + 6, p.y + 8, p.w - 12, p.h - 12, b.x - 8, b.y - 8, 16, 16)) { b.dead = true; hurt(sign(b.vx)); if (S.mode !== "play") return; } }
   W.shots = W.shots.filter(s => !s.dead); W.bolts = W.bolts.filter(s => !s.dead);
   for (const c of W.coins) if (!c.got && abs(c.x - pc) < p.w / 2 + 18 && c.y > p.y - 18 && c.y < p.y + p.h + 14) { c.got = true; W.got++; S.coins++; S.score += CONFIG.coinPoints; say(c.x, c.y - 14, "+" + CONFIG.coinPoints); Snd.play("coin"); spark(c.x, c.y, 5, ["#ffd84a", "#fff"], 120); }
   for (const h of W.hearts) if (!h.got && abs(h.x - pc) < p.w / 2 + 24 && h.y > p.y - 24 && h.y < p.y + p.h + 20) { h.got = true; Snd.play("heart"); if (p.hp < CONFIG.hearts[p.form]) { p.hp++; say(h.x, h.y - 20, "+1 heart"); } else say(h.x, h.y - 20, "Hearts full"); }
@@ -263,11 +292,13 @@ function type(ch) { if (N.busy || N.name.length >= NAMEMAX || (ch === " " && (!N
 function rub() { if (N.busy) return; N.name = N.name.slice(0, -1); showName(); }
 const tapKey = k => k === "DEL" ? rub() : k === "SPACE" ? type(" ") : k === "SKIP" ? N.busy || openBoard("") : k === "POST SCORE" ? sendScore() : type(k);
 function askName() { try { N.name = (localStorage.getItem("arcade.name") || "").slice(0, NAMEMAX); } catch {} N.busy = false; $("lbScore").textContent = "FINAL SCORE " + S.score.toLocaleString(); $("lbMsg").textContent = "Enter your name for the top 25"; showName(); N.name ? aim(3, 1) : aim(0, 0); go("post"); }
+// Why a post failed, as the arcade's leaderboard.js tells it in the other games.
+const refusal = e => { const b = (e && e.body) || ""; return /scores_name_check/.test(b) ? "The board turned down that name. Try 12 letters or fewer." : /plausible_score/.test(b) ? "That score is above the limit the board allows." : e && e.status ? `The board said no (error ${e.status}). Try again in a moment.` : "Couldn't reach the leaderboard. Check your connection."; };
 async function sendScore() {
   if (N.busy) return; const c = BOARD.check(N.name); if (c.err) { $("lbMsg").textContent = c.err; return; }
   N.busy = true; $("lbMsg").textContent = "Posting..."; try { localStorage.setItem("arcade.name", c.name); } catch {} const score = S.score, t0 = N.run = {};
   const here = () => S.mode === "post" && N.run === t0;
-  try { await BOARD.submit(GAME, c.name, score, LEVELS.length); } catch { if (here()) { N.busy = false; $("lbMsg").textContent = "Couldn't reach the leaderboard. Try again in a moment."; } return; }
+  try { await BOARD.submit(GAME, c.name, score, LEVELS.length); } catch (e) { if (here()) { N.busy = false; $("lbMsg").textContent = refusal(e); } return; }
   let line = "Your score is posted!"; try { const [above, all] = await Promise.all([BOARD.count(GAME, score), BOARD.count(GAME)]); line = `You're #${(above + 1).toLocaleString()} of ${all.toLocaleString()}` + (above < 25 ? "!" : ". Top 25 needs more!"); } catch {}
   if (here()) { Snd.play("power"); openBoard(line); }
 }
@@ -348,6 +379,12 @@ function drawGround(th, a, b) {
   else { rect("#121214", a - 4, G - 4, b - a + 8, 110); rect("#8b8b8b", a, G, b - a, 100); rect("#b5b5b3", a, G, b - a, 5); rect("#6d6d6d", a, G + 26, b - a, 5); rect("#3a3a3c", a, G + 31, b - a, 70); for (let x = a + 40; x < b; x += 120) rect("#5a5a5c", x, G + 6, 4, 20); }
 }
 function drawPlat(th, x, y, w, mv) { if (th === "meadow") { rect("#15141a", x - 4, y - 4, w + 8, 34); rect("#a5532f", x, y, w, 26); for (let i = 0; i < w; i += 34) { rect("#c4693c", x + i + 2, y + 10, min(28, w - i - 4), 6); rect("#7a3a22", x + i, y + 8, 2, 18); } rect("#7fd04f", x, y, w, 8); } else { rect("#15100e", x - 4, y - 4, w + 8, 32); rect(mv ? "#c98612" : "#a8705a", x, y, w, 24); rect(mv ? "#ffd84a" : "#e8c0ae", x, y + 3, w, 5); rect(mv ? "#7a4d08" : "#6e3f30", x, y + 17, w, 7); for (const i of [6, w - 18]) rect("#e0a83a", x + i, y - 3, 12, 30); if (mv) for (let i = 24; i < w - 24; i += 28) rect("#15100e", x + i, y + 9, 14, 7); } }
+function drawCrumble(m) { const j = m.t && !m.gone ? rnd(-3, 3) : 0; X.save(); X.translate(j, 0); rect("#15100e", m.x - 4, m.y - 4, m.w + 8, 30); for (let i = 0, n = Math.round(m.w / 35), w = m.w / n; i < n; i++) { rect(i % 2 ? "#c9b98c" : "#b5a275", m.x + i * w, m.y, w - 3, 22); rect("#8a764c", m.x + i * w, m.y + 16, w - 3, 6); } rect("#fdf3d8", m.x, m.y, m.w, 4); X.strokeStyle = "#4e3f22"; X.lineWidth = 3; X.beginPath(); for (const k of [.22, .55, .8]) { const x = m.x + m.w * k; X.moveTo(x, m.y + 2); X.lineTo(x + 7, m.y + 9); X.lineTo(x + 1, m.y + 15); X.lineTo(x + 6, m.y + 21); } X.stroke(); X.restore(); }
+function drawBelt(a, b, v) { rect("#15100e", a, G - 3, b - a, 30); rect("#3a3a3c", a, G, b - a, 22); const w = 44, o = ((S.t * v) % w + w) % w; X.save(); X.beginPath(); X.rect(a, G, b - a, 22); X.clip(); X.fillStyle = "#ffd84a"; for (let x = a - w + o; x < b; x += w) { const d = sign(v) * 9; X.beginPath(); X.moveTo(x - d, G + 3); X.lineTo(x, G + 3); X.lineTo(x + d, G + 11); X.lineTo(x, G + 19); X.lineTo(x - d, G + 19); X.lineTo(x, G + 11); X.fill(); } X.restore(); for (const x of [a, b - 10]) rect("#e0a83a", x, G - 3, 10, 28); }
+function drawSpikes(th, x, w) { const n = Math.round(w / 22), s = w / n; rect("#15141a", x - 4, G - 5, w + 8, 10); for (let i = 0; i < n; i++) { const a = x + i * s; X.fillStyle = "#15141a"; X.beginPath(); X.moveTo(a - 2, G); X.lineTo(a + s / 2, G - 38); X.lineTo(a + s + 2, G); X.fill(); X.fillStyle = "#c9d2d6"; X.beginPath(); X.moveTo(a + 3, G - 1); X.lineTo(a + s / 2, G - 30); X.lineTo(a + s / 2, G - 1); X.fill(); X.fillStyle = "#7f8a92"; X.beginPath(); X.moveTo(a + s / 2, G - 1); X.lineTo(a + s / 2, G - 30); X.lineTo(a + s - 3, G - 1); X.fill(); } }
+const stripes = (x, y, w, h) => { for (let i = 0; i < w; i += 16) rect((i / 16) % 2 ? "#15141a" : "#ffd84a", x + i, y, min(16, w - i), h); };
+function drawPress(x, y, soon) { const j = soon ? rnd(-3, 3) : 0, w = PRESS; stripes(x, G, w, 8); X.save(); X.translate(j, 0); rect("#15100e", x + 31, 36, 48, y - 86); rect("#8f9aa3", x + 35, 36, 40, y - 86); rect("#c9d2d6", x + 40, 36, 8, y - 86); rect("#15100e", x - 4, y - 92, w + 8, 92); rect("#7d4a34", x, y - 88, w, 84); rect("#a8674a", x, y - 88, w, 8); for (const i of [8, w - 16]) rect("#e0a83a", x + i, y - 66, 8, 8); if (soon && floor(S.t * 12) % 2) rect("#ff3b26", x + w / 2 - 10, y - 70, 20, 14); else rect("#5a1410", x + w / 2 - 10, y - 70, 20, 14); stripes(x, y - 22, w, 18); X.restore(); }
+function drawPipes(x, mid, h) { const top = mid - h / 2, low = mid + h / 2, bar = (y, k) => { rect("#120d0b", x - 4, y, 68, k); rect("#7d4a34", x, y, 60, k); rect("#c98a68", x + 8, y, 10, k); rect("#4e2a1e", x + 46, y, 14, k); }, cap = y => { rect("#120d0b", x - 14, y, 88, 34); rect("#a8674a", x - 10, y + 4, 80, 26); stripes(x - 10, y + 12, 80, 10); }; bar(36, top - 36); cap(top - 34); bar(low, SH - low); cap(low); }
 function drawWall(w) { const x = w.x, k = w.hp / w.full; rect("#120d0b", x - 4, 36, 68, G - 36); rect(w.hit > 0 ? "#c98a68" : "#7d4a34", x, 36, 60, G - 36); for (let y = 44; y < G - 60; y += 64) { rect("#a8674a", x + 4, y, 52, 8); rect("#4e2a1e", x + 4, y + 50, 52, 8); rect("#e0a83a", x + 8, y + 24, 7, 7); rect("#e0a83a", x + 45, y + 24, 7, 7); } for (let i = 0; i < 4; i++) { X.fillStyle = i % 2 ? "#15141a" : "#ffd84a"; X.fillRect(x, G - 150 + i * 14, 60, 14); } X.strokeStyle = "#120d0b"; X.lineWidth = 5; if (k < 1) { X.beginPath(); X.moveTo(x + 8, G - 180); X.lineTo(x + 34, G - 120); X.lineTo(x + 16, G - 80); X.lineTo(x + 42, G - 20); if (k <= .5) { X.moveTo(x + 56, G - 200); X.lineTo(x + 34, G - 120); X.lineTo(x + 56, G - 60); } X.stroke(); } }
 function drawParts() { for (const q of S.parts) { if (q.txt) { text(q.txt, q.x, q.y, HUD, "#ffd84a", "center", "#15141a"); continue; } X.globalAlpha = clamp((q.life - q.t) / q.life * 1.6, 0, 1); X.fillStyle = q.c; X.fillRect(floor(q.x / 2) * 2 - q.s / 2, floor(q.y / 2) * 2 - q.s / 2, q.s, q.s); } X.globalAlpha = 1; }
 function drawHud() {
@@ -361,16 +398,21 @@ function drawLevel() {
   for (const [a, b] of W.L.ground) { const l = max(a, floor((c - 100) / 240) * 240 + (a > c - 340 ? 0 : a % 240)), r = min(b, c + SW + 60); if (b > c - 40 && a < c + SW + 40) drawGround(th, a > c - 340 ? a : l, r); }
   if (W.L.dragon && c + SW > W.L.len - 100) drawGate(W.L.len);
   for (const [x, y, w] of W.L.plats) if (see(x, w)) drawPlat(th, x, y, w); for (const m of W.movers) if (see(m.x, m.w)) drawPlat(th, m.x, m.y, m.w, true);
+  for (const m of W.crumble) if (see(m.x, m.w) && m.y < SH + 40) drawCrumble(m);
+  for (const [a, b, v] of W.L.belts) if (see(a, b - a)) drawBelt(a, b, v);
+  for (const [x, w] of W.L.spikes) if (see(x, w)) drawSpikes(th, x, w);
+  for (const [x, o] of W.L.presses) if (see(x, PRESS)) drawPress(x, pressY(o), pressSoon(o));
+  for (const q of W.L.pipes) if (see(q[0])) drawPipes(...q);
   for (const [x, o] of W.L.vents) if (see(x)) { rect("#15100e", x - 26, G - 12, 52, 14); rect("#e0a83a", x - 22, G - 8, 44, 6); if (steamOn(o)) for (let i = 0; i < 16; i++) { const k = (S.t * 2.2 + i / 16) % 1; X.fillStyle = STEAM[i % 3]; const s = 14 + k * 26; X.fillRect(x - s / 2 + sin(i * 9 + S.t * 9) * 9 * k, G - 14 - k * 180, s, s); } else if (steamSoon(o)) for (let i = 0; i < 4; i++) { X.fillStyle = STEAM[0]; X.fillRect(x - 12 + i * 6, G - 22 - rnd(18), 6, 6); } }
   for (const x of W.L.check) if (see(x)) { const on = W.cp >= x; rect("#15141a", x - 4, G - 150, 10, 150); rect("#c9d2d6", x - 2, G - 148, 6, 148); rect("#15141a", x + 6, G - 150, 62, 42); rect(on ? "#2f6ea5" : "#777", x + 6, G - 146, 58, 34); text(on ? "T" : "", x + 35, G - 119, '700 28px "Courier Prime",monospace', "#fff", "center"); }
   for (const w of W.walls) { w.hit -= .016; if (w.hp > 0 && see(w.x)) drawWall(w); }
   for (const q of W.coins) if (!q.got && see(q.x)) pxDraw(X, floor(S.t * 5 + q.x / 90) % 4 === 1 ? SPR.coin2 : SPR.coin1, q.x, q.y + sin(S.t * 4 + q.x) * 3, 4);
   for (const h of W.hearts) if (!h.got && see(h.x)) pxDraw(X, SPR.heart, h.x, h.y + sin(S.t * 3) * 5, 5);
-  for (const f of W.foes) if (f.alive && see(f.x)) { const fr = floor(S.t * 8) % 2; if (f.k === "bug") pxDraw(X, fr ? SPR.bug1 : SPR.bug2, f.x, f.y, 5, f.dir < 0); else if (f.k === "hopper") pxDraw(X, f.y < G - 34 ? SPR.hopper1 : SPR.hopper2, f.x, f.y + (f.y < G - 34 ? 0 : 6), 5, f.dir < 0); else if (f.k === "mine") pxDraw(X, SPR.mine, f.x, f.y, 5 + (floor(S.t * 6) % 2) * .4); else if (f.k === "drone") pxDraw(X, fr ? SPR.drone1 : SPR.drone2, f.x, f.y, 5, f.dir > 0); else pxDraw(X, SPR.turret, f.x, f.y - 6, 5, f.dir > 0); if (f.load > 1.9) { X.globalAlpha = .6; rect("#ff3b26", f.x + (f.k === "turret" ? f.dir * 38 : 0) - 7, f.y + (f.k === "turret" ? -20 : 18), 14, 14); X.globalAlpha = 1; } }
+  for (const f of W.foes) if (f.alive && see(f.x)) { const fr = floor(S.t * 8) % 2; if (f.k === "bug") pxDraw(X, fr ? SPR.bug1 : SPR.bug2, f.x, f.y, 5, f.dir < 0); else if (f.k === "hopper") pxDraw(X, f.y < G - 34 ? SPR.hopper1 : SPR.hopper2, f.x, f.y + (f.y < G - 34 ? 0 : 6), 5, f.dir < 0); else if (f.k === "mine") pxDraw(X, SPR.mine, f.x, f.y, 5 + (floor(S.t * 6) % 2) * .4); else if (f.k === "drone") pxDraw(X, fr ? SPR.drone1 : SPR.drone2, f.x, f.y, 5, f.dir > 0); else if (f.k === "roller") { const j = f.st === "spin" ? rnd(-3, 3) : 0, n = f.st === "wait" ? 0 : f.st === "spin" ? S.t * 20 : f.roll || 0; X.save(); X.translate(f.x + j, f.y); X.rotate(floor(n / (PI / 8)) * PI / 8); pxDraw(X, SPR.roller, 0, 0, 5); X.restore(); pxDraw(X, SPR.rollerEye, f.x + j + f.dir * 4, f.y, 5); } else if (f.k === "mortar") pxDraw(X, SPR.mortar, f.x, f.y - 4, 5, f.dir > 0); else if (f.k === "chaser") pxDraw(X, fr ? SPR.chaser1 : SPR.chaser2, f.x, f.y, 5); else pxDraw(X, SPR.turret, f.x, f.y - 6, 5, f.dir > 0); if (f.load > 1.9) { X.globalAlpha = .6; rect("#ff3b26", f.x + (f.k === "turret" ? f.dir * 38 : 0) - 7, f.y + (f.k === "turret" ? -20 : f.k === "mortar" ? -46 : 18), 14, 14); X.globalAlpha = 1; } }
   for (const [x, b, word] of W.L.tips) if (see(x, 300)) prompt(b, word, x + 60, 215 + sin(S.t * 3) * 5, 1.15);
   if (W.L.dragon && !W.fly && see(W.L.dragon, 400)) { const x = W.L.dragon + 60; X.globalAlpha = .25; X.fillStyle = "#ffd84a"; for (let i = 0; i < 8; i++) { X.save(); X.translate(x + 130, G - 110); X.rotate(S.t * .6 + i * PI / 4); X.fillRect(-9, 0, 18, 210); X.restore(); } X.globalAlpha = 1; X.save(); X.translate(x, G - 292); dragonOnly(S.t * 4)(); X.restore(); text("HOP ON!", x + 120, G - 250, STEN(46), "#ffd84a", "center", "#8c1a10", 8); }
   if (W.mb) drawMini(W.mb);
-  for (const s of W.shots) { rect("#15141a", s.x - 13, s.y - 7, 26, 14); rect("#b0b45a", s.x - 10, s.y - 4, 20, 8); } for (const b of W.bolts) { rect("#ff3b26", b.x - 10, b.y - 7, 20, 14); rect("#fff3b0", b.x - 5, b.y - 3, 10, 6); }
+  for (const s of W.shots) { rect("#15141a", s.x - 13, s.y - 7, 26, 14); rect("#b0b45a", s.x - 10, s.y - 4, 20, 8); } for (const b of W.bolts) { if (b.shell) { rect("#15141a", b.x - 12, b.y - 12, 24, 24); rect("#ff9b2f", b.x - 9, b.y - 9, 18, 18); rect("#fff3b0", b.x - 5, b.y - 5, 8, 8); continue; } rect("#ff3b26", b.x - 10, b.y - 7, 20, 14); rect("#fff3b0", b.x - 5, b.y - 3, 10, 6); }
   if (S.mode === "over") drawAsh(S.ash.x, S.ash.y); else if (W.fly) { if (p.safe <= 0 || floor(S.t * 14) % 2) { const [x, y] = drag(); drawDragon(x, y, { vy: p.vy, kick: p.atk > 0 }); } if (p.flame > 0) glow(); } else if (S.mode !== "prize") { if (p.safe <= 0 || floor(S.t * 14) % 2) drawHero(p.x + p.w / 2, p.y + p.h, p.form, { dir: p.dir, run: p.ground ? p.run : 0, air: !p.ground, punch: p.form !== "launcher" && p.atk > 0, kick: p.atk > 0 }); }
   drawParts(); X.restore(); drawHud(); if (W.fly && W.cam < W.L.dragon + 1000 && S.mode === "play") { prompt("fly", "FLY", 430, 180); prompt("atk", "SHOOT", 640, 200); prompt("jump", "FIRE", 890, 200); }
 }
@@ -414,7 +456,7 @@ function drawArena() {
   if (b.st === "enter" && b.land) text("CREDLOX", 480, 200, STEN(96), "#b3140c", "center", "#ffd84a", 10);
   if (b.st === "twin" && b.n <= 4 && S.mode === "play") prompt("jump", "FIRE BLOCKS LASERS!", 420, 640);
   if (b.n === 0 && b.st === "vent" && S.mode === "play") prompt("atk", "SHOOT HIS HEAD!", 420, 640);
-  drawParts(); drawHud(); if (S.mode === "win" && S.t > 2.9) tally(560);
+  drawParts(); drawHud(); if (S.mode === "win" && S.t > 2.9) tally(540);
 }
 function drawTitle() {
   backdrop("meadow", S.t * 40); X.drawImage(IMG.cover, 0, 0, 720, 720); rect("#0b1a29", 720, 0, 10, SH); rect("#17324de0", 730, 0, 550, SH); const x = 1005;
@@ -433,12 +475,12 @@ function drawStory() {
 }
 function drawClear() { drawLevel(); if (S.t < 1.9) return; const k = min(1, (S.t - 1.9) * 4); rect(`rgba(11,26,41,${.9 * k})`, 0, 230, SW, 210); rect("#e08a1e", 0, 230, SW * k, 6); rect("#e08a1e", SW - SW * k, 434, SW * k, 6); text(W.L.clear[0], 640, 335, STEN(76), "#ffd84a", "center", "#8c1a10", 10); text(W.L.clear[1], 640, 396, HUD, "#fff", "center"); if (S.t > 2.3) tally(440); }
 // How the points of the level just won add up.
-function tally(y) { const C = CONFIG, bots = W.beat.size, row = (s, x, col = "#fff", al = "left") => text(s, x, y + 40, HUD, col, al); rect("#0b1a29e8", 0, y, SW, 62); rect("#e08a1e", 0, y + 58, SW, 6);
-  pxDraw(X, SPR.coin1, 28, y + 31, 4); row(`${W.got} coins x ${C.coinPoints} = ${W.got * C.coinPoints}`, 50); row(`${bots} robots x ${C.robotPoints} = ${bots * C.robotPoints}`, 335); row(`Boss ${C.bossPoints}`, 645); row(`${S.left} seconds x ${C.secondPoints} = ${S.left * C.secondPoints}`, 778); row(`Score ${S.score}`, 1262, "#ffd84a", "right"); }
+function tally(y) { const C = CONFIG, bots = W.beat.size, row = (s, x, n, col = "#fff", al = "left") => text(s, x, y + 34 + n * 32, HUD, col, al), sum = (n, word, k) => `${n} ${word} x ${k} = ${n * k}`; rect("#0b1a29e8", 0, y, SW, 88); rect("#e08a1e", 0, y + 84, SW, 6);
+  pxDraw(X, SPR.coin1, 158, y + 26, 4); row(sum(W.got, "coins", C.coinPoints), 184, 0); row(sum(bots, "robots", C.robotPoints), 570, 0); row(`Boss ${C.bossPoints}`, 880, 0); pxDraw(X, SPR.heart, 158, y + 58, 4); row(sum(S.kept, "hearts left", C.heartPoints), 184, 1); row(sum(S.left, "seconds left", C.secondPoints), 570, 1); row(`Score ${S.score}`, 1190, .5, "#ffd84a", "right"); }
 function wrap(s, w, font) { X.font = font; const out = [""]; for (const q of s.split(" ")) { const t = out[out.length - 1] + (out[out.length - 1] ? " " : "") + q; if (X.measureText(t).width > w) out.push(q); else out[out.length - 1] = t; } return out; }
 function drawEnding() {
   X.drawImage(IMG.ending, 0, 0, SW, SH); const n = floor(max(0, S.t - 1) * 26), F = STEN(30); if (S.t > .6) { X.fillStyle = "#101820"; X.beginPath(); X.roundRect(236, 14, 730, 232, 26); X.moveTo(780, 240); X.lineTo(884, 240); X.lineTo(872, 318); X.fill(); X.fillStyle = "#f2f8f6"; X.beginPath(); X.roundRect(242, 20, 718, 220, 22); X.moveTo(790, 236); X.lineTo(874, 236); X.lineTo(868, 304); X.fill(); let left = n; wrap(STORY.ending, 660, F).forEach((l, i) => { text(l.slice(0, max(0, left)), 272, 66 + i * 44, F, "#b3140c", "left", "#ffd84a", 3); left -= l.length; }); }
-  if (S.t > 7) { rect("#0b1a29e8", 0, 610, SW, 110); text(`Final score ${S.score}`, 40, 675, STEN(40), "#ffd84a"); text(`${S.coins} coins, ${S.robots} robots, ${S.secs} seconds left`, 636, 662, HUD, "#fff", "center"); text(S.score >= best ? "New best score!" : `Best ${best}`, 636, 694, HUD, "#ff9b2f", "center"); prompt("jump", BOARD && S.score > 0 ? "NEXT" : "PLAY AGAIN", 1090, 666, .9); }
+  if (S.t > 7) { rect("#0b1a29e8", 0, 610, SW, 110); text(`Final score ${S.score}`, 40, 675, STEN(40), "#ffd84a"); text(`${S.coins} coins, ${S.robots} robots`, 636, 646, HUD, "#fff", "center"); text(`${S.hearts} hearts, ${S.secs} seconds left`, 636, 674, HUD, "#fff", "center"); text(S.score >= best ? "New best score!" : `Best ${best}`, 636, 702, HUD, "#ff9b2f", "center"); prompt("jump", BOARD && S.score > 0 ? "NEXT" : "PLAY AGAIN", 1090, 666, .9); }
 }
 function drawPrize() {
   drawLevel(); const k = min(1, S.t * 3), form = S.prize[0], big = S.prize[1]; rect(`rgba(11,26,41,${.78 * k})`, 0, 36, SW, SH - 36); X.save(); X.translate(640, 380); X.globalAlpha = .28 * k; X.fillStyle = "#ffd84a"; for (let i = 0; i < 12; i++) { X.rotate(PI / 6); X.beginPath(); X.moveTo(0, 0); X.lineTo(-70, 800); X.lineTo(70, 800); X.fill(); } X.restore();
